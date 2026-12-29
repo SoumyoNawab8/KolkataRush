@@ -9,8 +9,9 @@ packed into JavaScript, so the game makes no network requests.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the
 Open Database License (ODbL). Google Street View was used only as something to look at; none of its images or data
-are in the project. 186 of the 2,181 buildings have the height, colour and kind of front seen
-there (`src/tracks/data/street-view.js`). They are the ones that count from the road: together with the landmarks they
+are in the project. 250 of the 2,181 buildings have the height, colour and kind of front seen
+there (`src/tracks/data/street-view. Where trees or the viaduct
+hide a front, its height is the most that could stand there without showing above them.js`). They are the ones that count from the road: together with the landmarks they
 make up roughly 85 per cent of the building front a driver sees ahead. Heights were worked out from the angle of the
 roof line, so they are good to a storey or two. Their windows are still drawn from nine general patterns, not copied one by one, and the
 buildings behind them, shop signs, adverts and single trees are typical of the area. OpenStreetMap lists no traffic

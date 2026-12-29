@@ -88,6 +88,49 @@ export function cornerDrum(kit, x, z) {
   g.done();
 }
 
+/** The long office behind the filling station: dark glass between tall white piers under a deep white eave, in two wings that step back. */
+export function pierOffice(kit, x, z) {
+  const g = siteAt(kit, x, z, { reach: 420 });
+  const b = g.on('trim');
+  const glass = g.on('facadeRing');
+  const [white, shade, pane, line] = ['#eef1f0', '#c9cfd0', '#4d7f88', '#a9bcc0'];
+  const [floors, high] = [6, 4.5];
+  // [middle, length, depth, how far the front stands out, bays, eave above the last floor]
+  for (const [cx, w, d, out, bays, up] of [[-28, 36, 24, 0, 5, 0], [18, 56, 27, 3, 7, 1.6]]) {
+    const H = floors * high + up;
+    const front = 12 + out;
+    glass.box(w, H, d, pane, cx, H / 2, front - d / 2);
+    for (let f = 1; f < floors; f++) {
+      b.box(w + 0.1, 0.55, d + 0.1, line, cx, f * high, front - d / 2);
+      b.box(w + 0.04, 0.09, d + 0.04, line, cx, f * high + 2.4, front - d / 2);
+    }
+    for (let i = 0; i <= bays; i++) {
+      const px = cx - w / 2 + (i * w) / bays;
+      b.box(1.15, H, 1.5, white, px, H / 2, front + 0.55);
+      b.box(1.15, H, 1, white, px, H / 2, front - d - 0.3);
+      if (i < bays) for (const k of [1, 2, 3]) b.box(0.1, H, 0.12, line, px + (k * w) / bays / 4, H / 2, front + 0.03);
+    }
+    for (const s of [-1, 1]) for (const k of [0.33, 0.66]) b.box(0.8, H, 1.1, white, cx + (s * w) / 2, H / 2, front - d * k);
+    b.box(w + 3, 1.5, d + 4, white, cx, H + 0.6, front - d / 2 + 0.6);
+    b.box(w + 2.2, 0.25, d + 3.2, shade, cx, H - 0.28, front - d / 2 + 0.6);
+    b.box(w + 1.2, 1.1, d + 1.2, shade, cx, 0.55, front - d / 2);
+  }
+  // Stair heads on the roof, a plant screen and two aerials.
+  const top = floors * high;
+  b.box(9, 6.4, 8, white, 22, top + 5, 0);
+  b.box(1.2, 1.2, 0.1, '#50606a', 22, top + 6, 4.03);
+  b.box(6, 4.4, 7, white, -2, top + 4, -2);
+  for (const dx of [-44, -40.5]) {
+    b.bar([dx, top + 1, 8], [dx, top + 6, 8], 0.09, '#d8dcdc', 6);
+    for (const y of [3.4, 5]) b.box(0.4, 1.3, 0.25, '#e8ecec', dx + 0.3, top + y, 8);
+  }
+  // Glazed entrance under a porch, and the lawn before it.
+  b.box(13, 0.5, 6, white, 18, 4.4, 18.6);
+  for (const s of [-1, 1]) b.box(0.6, 4.2, 0.6, white, 18 + s * 5.6, 2.1, 20.8);
+  for (const dx of [-32, 0, 32]) g.block(dx, 0, 20);
+  g.done();
+}
+
 /** Bare concrete frame of a block that nobody has finished. */
 export function concreteFrame(kit, x, z, { w = 30, d = 21, floors = 8, turn = 0 } = {}) {
   const g = siteAt(kit, x, z, { reach: 320, turn });

@@ -8,7 +8,7 @@
 import { SEEN, UNMAPPED, UNMAPPED_AT } from './data/street-view.js';
 import { biswaBanglaGate, ecoParkGate, finishArch, startGantry, technopolis } from '../world/landmarks.js';
 import { conventionCentre, frameOffice, hoardings, metroWorks, nazrulTirtha, overDeck, powerLine, ribbonOffice, siteFence, skywalk, steelFlyover, streetSigns } from '../world/places.js';
-import { citySquare, concreteFrame, cornerDrum, fillingStation, gateGarden, policeCabin, rainbowFence, vivekaTirtha, wayPylon } from '../world/townPlaces.js';
+import { citySquare, concreteFrame, cornerDrum, fillingStation, gateGarden, pierOffice, policeCabin, rainbowFence, vivekaTirtha, wayPylon } from '../world/townPlaces.js';
 import { roadWear } from '../world/roadWear.js';
 import { streetLife } from '../world/streetLife.js';
 import { GROUND_Y } from '../world/kit.js';
@@ -98,6 +98,7 @@ export default {
     vivekaTirtha(kit, 78, -1623);
     concreteFrame(kit, 183, -876);
     cornerDrum(kit, 337, -698);
+    pierOffice(kit, -1641, -409);
     policeCabin(kit, 235, -648);
     gateGarden(kit, [62, -93], [54, -101], [at(2318), at(2388), -track.half - 11]);
     wayPylon(kit, -280, -83);

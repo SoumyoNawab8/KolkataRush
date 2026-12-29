@@ -206,7 +206,7 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
 .inside #bestLine { order: -1; }
 .inside #place { margin: 0 0 10px; }
 /* On a phone the thumbs are there: it goes between them and the mirror instead. */
-.inside.touch .clock { top: 31%; bottom: auto; display: block; }
+.inside.touch .clock { top: 35%; bottom: auto; display: block; }
 .inside.touch #place { margin: 0 0 5px; }
 .inside.touch #place span { display: none; }
 

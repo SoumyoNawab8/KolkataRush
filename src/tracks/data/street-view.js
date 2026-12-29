@@ -124,7 +124,7 @@ export const SEEN = {
   '-1569,495': [6, 1, '#d08d78', { shop: false }],
   '-1878,587': [6, 6, '#e3d2b2', { shop: false }],
   '-2303,-1915': [5, 6, '#f7f6f2', { shop: false }],
-  '-2550,-1960': [5, 6, '#f7f6f2', { shop: false }],
+  '-2550,-1960': [4, 6, '#f7f6f2', { shop: false, roof: '#b5483c' }], // white gables under a red roof
   '236,-2074': [1, 1, '#d9b79a', { shop: false }],
   '1026,-1024': [3, 6, '#f7f6f2', { shop: false }],
   // Action Area I.
@@ -166,8 +166,8 @@ export const SEEN = {
   '-32229,-3087': [3, 6, '#efe7da'],
   '-32314,-3113': [5, 6, '#efe7da'],
   '-32593,-3044': [5, 6, '#f4f2ea'],
-  '-36016,-3076': [3, 7, '#e4dfcb', { shop: false }],
-  '-36115,-3183': [4, 6, '#dfe0cc', { shop: false }],
+  '-36016,-3076': [5, 7, '#e4dfcb', { shop: false }],
+  '-36115,-3183': [5, 6, '#dfe0cc', { shop: false }],
   '-36241,-3250': [2, 6, '#a9aba6', { shop: false }],
   '-36401,-3318': [3, 7, '#e9e4d2', { shop: false }],
   '-36535,-2180': [0, 0, '', { on: [[-3672, -192, 30, 30, 25, 17, 5, '#f2cc55']] }], // the gold glass tower behind Webel
@@ -179,6 +179,76 @@ export const SEEN = {
   '-37444,-2977': [3, 6, '#d3d4cf', { shop: false, roof: '#b9bdbd' }], // Schneider Electric's works
   '-37498,-3921': [5, 7, '#f1ecdb', { shop: false }],
   '-37506,-2958': [3, 6, '#dfe2df', { shop: false, roof: '#b9bdbd' }],
+  // Read off in a third round, with every mapped footprint laid over the picture. Where trees or the viaduct hide the front, the sky
+  // that shows above them still gives the most storeys the building can have.
+  // Around the gate.
+  '2234,-702': [2, 7, '#f1e4c8', { shop: false, roof: '#b5483c' }], // the red-roofed hall in the garden
+  '-94,2107': [9, 6, '#e2e4e2'],
+  '-3684,-2490': [5, 6, '#f7f6f2', { shop: false }],
+  '-2151,-2607': [5, 6, '#f7f6f2', { shop: false }],
+  '-2504,-3271': [5, 6, '#f7f6f2', { shop: false }],
+  '-1891,-1871': [5, 6, '#f7f6f2', { shop: false }],
+  '-1621,-1938': [5, 6, '#f7f6f2', { shop: false }],
+  '-1566,-2188': [5, 6, '#f7f6f2', { shop: false }],
+  '-2695,-2001': [5, 7, '#d9cbb4', { shop: false }],
+  '-2882,-2015': [5, 7, '#ecdcb8', { shop: false }],
+  '-3179,-2073': [5, 6, '#f7f6f2', { shop: false }],
+  '-3323,-2084': [5, 6, '#f2dcd2', { shop: false }],
+  '-4097,-2273': [5, 6, '#f7f6f2', { shop: false }],
+  '-4682,-2520': [5, 6, '#f7f6f2', { shop: false }],
+  '-2504,460': [5, 7, '#e8cf9c', { shop: false }],
+  '957,-4364': [3, 1, '#e3a48c', { shop: false }], // behind the metro station
+  '3437,-8308': [0, 0, ''], // plantation, no building
+  '3293,-7903': [0, 0, ''],
+  // Action Area I to City Centre 2.
+  '-9843,-4675': [4, 1, '#c98572', { shop: false }],
+  '-17005,-3794': [1, 6, '#f7f6f2', { shop: false }], // gatehouse
+  '-17011,-5692': [8, 6, '#f7f6f2', { shop: false }],
+  '-18000,-5862': [11, 6, '#f7f6f2', { shop: false }],
+  '-17313,-5090': [6, 6, '#f7f6f2', { shop: false }],
+  '-17395,-5064': [6, 6, '#f7f6f2', { shop: false }],
+  '-17821,-5149': [10, 6, '#f7f6f2', { shop: false }],
+  '-18068,-4989': [6, 6, '#f7f6f2', { shop: false }],
+  '-18478,-5104': [14, 6, '#f7f6f2', { shop: false }],
+  '-19561,-5506': [13, 6, '#f7f6f2', { shop: false }],
+  '-19791,-5377': [13, 6, '#f7f6f2', { shop: false }],
+  '-19335,-5358': [5, 6, '#eceae4', { shop: false }],
+  // Mahishbathan and the canal bridge.
+  '-25907,-2157': [4, 7, '#ecd6b0', { shop: false }],
+  '-25853,-2008': [4, 7, '#ecd6b0', { shop: false }],
+  '-27947,-1754': [4, 6, '#b9b3a6', { shop: false }], // bare concrete
+  '-28164,-2246': [2, 6, '#8fa9b5', { shop: false }],
+  '-28934,-2815': [3, 1, '#e0a183', { shop: false }],
+  '-29354,-3086': [5, 1, '#e8ab8e', { shop: false }],
+  '-29591,-2334': [2, 6, '#cbbfae', { shop: false }],
+  '-29876,-2617': [3, 6, '#cbbfae', { shop: false }],
+  '-30040,-2741': [3, 6, '#cbbfae', { shop: false }],
+  '-30620,-2464': [3, 6, '#cbbfae', { shop: false }],
+  '-30676,-2525': [3, 6, '#cbbfae', { shop: false }],
+  '-30684,-2393': [3, 6, '#cbbfae', { shop: false }],
+  '-30908,-2411': [4, 6, '#e9e7df', { shop: false }],
+  // Technopolis and the housing opposite.
+  '-32827,-160': [9, 2, '#c9d2da', { shop: false }],
+  '-34833,124': [17, 2, '#cfd3d6', { shop: false }], // the tall grey grid down the road from Technopolis
+  '-33108,-3240': [4, 6, '#e6e2d6', { shop: false }],
+  '-33155,-2986': [4, 6, '#e6e2d6', { shop: false }],
+  '-33211,-2863': [3, 6, '#b9b3a6', { shop: false }],
+  '-33331,-3773': [5, 6, '#e6e2d6', { shop: false }],
+  '-34879,-2580': [1, 7, '#b9a48c', { shop: true }],
+  '-34979,-3097': [3, 7, '#cdb9a0', { shop: true }],
+  '-35238,-3198': [2, 6, '#d9b45a', { shop: true }],
+  '-35535,-3280': [4, 6, '#e6dcc4', { shop: false }],
+  '-35691,-3326': [4, 6, '#e6dcc4', { shop: false }],
+  '-35803,-3360': [4, 6, '#e6dcc4', { shop: false }],
+  '-35927,-3387': [5, 6, '#e6dcc4', { shop: false }],
+  '-37844,-3140': [2, 6, '#d8d2bf', { shop: false, roof: '#3f78b4' }],
+  '-37880,-3388': [1, 7, '#c9b99a', { shop: false }],
+  '-38318,-3571': [5, 7, '#e9dcc0', { shop: false }],
+  '-38379,-4102': [3, 6, '#dfe0cc', { shop: false }],
+  '-38479,-4434': [5, 6, '#e6dcc4', { shop: false }],
+  '-38506,-4789': [5, 6, '#e6dcc4', { shop: false }],
+  '-38624,-4789': [5, 6, '#e6dcc4', { shop: false }],
+  '-38888,-4453': [5, 6, '#dfe0cc', { shop: false }],
 };
 
 /** Buildings that stand there but are missing from the map: [s, metres right of the player's line, length, depth, storeys, style, tint, options]. */
@@ -197,7 +267,7 @@ export const UNMAPPED = [
 
 /** The same for buildings whose place was read off satellite pictures: [x, z, length, depth, degrees, storeys, style, tint, options], in metres. */
 export const UNMAPPED_AT = [
-  [-1620, -388, 42, 20, 10.7, 6, 8, '#f7f6f2'], // offices behind the filling station
+  [-3555, -291, 20, 12, 21, 5, 7, '#cfa794', { shop: false }], // brown and cream block behind the police post
   [321, -645, 88, 20, 106.3, 9, 2, '#eef1f4'], // the two wings of the round-cornered office by the canal
   [392, -682, 92, 20, 16.3, 9, 2, '#eef1f4'],
   [392, -789, 92, 78, 106.3, 5, 6, '#cbb9a4'], // green building behind the plantation
