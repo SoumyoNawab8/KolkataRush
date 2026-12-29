@@ -18,7 +18,7 @@ lights here, so signals are placed at the mapped junctions.
 
 ## Play
 
-**Online:** https://soumyojyoti-cbnits.github.io/KolkataRush/
+**Online:** https://soumyonawab8.github.io/KolkataRush/
 
 **Offline:** `npm install`, then `npm run build`, writes `dist/KolkataRush.html`. It is the whole game in one file; double-click it.
 
