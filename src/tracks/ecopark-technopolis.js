@@ -101,11 +101,13 @@ export default {
       const s = track.P.project(x, z).s;
       return [x, z, y + 4.6 * ramp(s, at(1690), at(1800)) * (1 - ramp(s, at(1850), at(1948)))];
     });
-    // Beyond the station that is being built in front of Technopolis only the piers stand so far.
+    // Between the station that is being built in front of Technopolis and the finished track further on, only the piers stand so far.
     let run = 0;
     const cut = metro.findIndex((p, i) => i && (run += Math.hypot(p[0] - metro[i - 1][0], p[1] - metro[i - 1][1])) > map.stations.at(-1).m + 74);
     kit.viaduct(metro.slice(0, cut + 1), { stations: map.stations.map((q, i, all) => ({ ...q, raw: i === all.length - 1 })) });
-    kit.bareViaduct(metro.slice(cut));
+    const on = metro.findIndex((p, i) => i > cut && p[0] < -3530);
+    kit.bareViaduct(metro.slice(cut, on + 1));
+    kit.viaduct(metro.slice(on));
     kit.viaduct(map.line2);
     overDeck(kit, at(5700), at(5835));
     overDeck(kit, at(3372), at(3452), 0.88); // the station box over Street 240

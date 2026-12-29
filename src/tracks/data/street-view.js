@@ -65,6 +65,9 @@ export const SEEN = {
   '-27496,-3337': [4, 6, '#7dbcab'],
   '-2023,537': [5, 7, '#ecd08a', { shop: false }],
   '-1988,854': [4, 7, '#f3ead6', { shop: false }],
+  '-1250,512': [5, 6, '#f1efe9', { shop: false }],
+  '-15845,-1138': [11, 6, '#f3ecec', { shop: false }],
+  '-34626,-2656': [7, 7, '#e3e6bd'], // the narrow cream and green block opposite Technopolis
   '-34365,-1233': [2, 6, '#e9ece8', { shop: false }], // Webel's low white offices behind the palms
   '-34982,710': [21, 2, '#e4e6e3'], // pale tower far behind them
   '-37236,-1751': [19, 8, '#f4f5f4'], // white lattice front beyond Technopolis
@@ -180,7 +183,7 @@ export const SEEN = {
 
 /** Buildings that stand there but are missing from the map: [s, metres right of the player's line, length, depth, storeys, style, tint, options]. */
 export const UNMAPPED = [
-  [2692, -46, 26, 17, 6, 7, '#e9d9ae', { shop: false, frame: '#dcd8cc' }], // the cream hall with a frame on its roof, before the hotel
+  [2689, -46, 33, 18, 6, 7, '#e9d9ae', { shop: false, frame: '#dcd8cc' }], // the cream hall with a frame on its roof, before the hotel
   [4668, -58, 32, 16, 7, 7, '#e7e6d4', { shop: false }],
   [4905, -58, 44, 16, 5, 6, '#f7f6f2', { shop: false }],
   [5206, -32, 20, 12, 4, 6, '#efc4ba', { shop: true }],
