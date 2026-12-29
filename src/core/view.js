@@ -28,6 +28,16 @@ export const QUALITY = {
     post: null, mirror: { scale: 0, reach: 0, every: 1 }, probe: { size: 0 },
   },
 };
+/**
+ * A phone's screen packs two or three pixels into each point and is held close to the eye: there a picture drawn small
+ * is seen as blocks and stairs. So phones draw finely and with smoothed edges, and save on what is hard to make out at that size.
+ */
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+if (TOUCH) {
+  Object.assign(QUALITY.medium, { pixelRatio: 2, drawNear: 420, drawFar: 1100, trees: [24, 70, 32], post: { samples: 2, ao: 6, fog: 7, blur: 6 }, mirror: { scale: 0.24, reach: 160, every: 2 } });
+  Object.assign(QUALITY.low, { pixelRatio: 1.75 });
+}
+const LEAST = TOUCH ? 0.72 : 0.6; // the smallest the picture may get, as a part of its full size
 const ORDER = ['low', 'medium', 'high', 'ultra'];
 
 /**
@@ -48,7 +58,7 @@ const EASE = {
   high: FINE,
   medium: [
     (q) => ({ turns: true, drawNear: 400, drawFar: 1000, trees: [20, 60, 26], crowd: [8, 110, 0.8], mirror: { ...q.mirror, reach: 130 } }),
-    (q) => ({ drawNear: 340, drawFar: 850, trees: [12, 48, 18], crowd: [4, 90, 0.8], shadowReach: 45, post: { ...q.post, samples: 0 }, mirror: { ...q.mirror, reach: 80 }, probe: { ...q.probe, reach: 110 } }),
+    (q) => ({ drawNear: 340, drawFar: 850, trees: [12, 48, 18], crowd: [4, 90, 0.8], shadowReach: 45, post: { ...q.post, samples: TOUCH ? 2 : 0 }, mirror: { ...q.mirror, reach: 80 }, probe: { ...q.probe, reach: 110 } }),
   ],
   low: [],
 };
@@ -67,17 +77,16 @@ function softwareGpu(gl) {
 
 /** Where to begin on a machine that has not been measured yet. */
 export function detectQuality(gl) {
-  const mobile = matchMedia('(pointer: coarse)').matches;
   const cores = navigator.hardwareConcurrency || 4;
-  const mem = navigator.deviceMemory || 4;
-  if (softwareGpu(gl) || cores < 3) return 'low';
-  return mobile && (cores < 6 || mem < 4) ? 'low' : 'medium';
+  const mem = navigator.deviceMemory; // Safari does not tell, and gives fewer cores than there are
+  if (softwareGpu(gl) || (cores < 3 && !(TOUCH && !mem))) return 'low';
+  return TOUCH && mem && (cores < 6 || mem < 4) ? 'low' : 'medium';
 }
 
 export class View {
   /** plain: the picture goes straight to the screen, so the screen itself has to smooth the edges. */
   constructor(canvas, plain = false) {
-    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: plain, powerPreference: 'high-performance', stencil: false }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: plain || TOUCH, powerPreference: 'high-performance', stencil: false }));
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.enabled = true;
@@ -184,11 +193,10 @@ export class View {
       cost = Math.min(cost, now);
     }
     if (!this.auto) return void (this.measuring = false); // somebody picked a tier meanwhile
-    const touch = matchMedia('(pointer: coarse)').matches;
-    const tier = cost > 30 ? 'low' : cost > 13.5 || touch ? 'medium' : cost > 3 ? 'high' : 'ultra';
+    const tier = cost > (TOUCH ? 38 : 30) ? 'low' : cost > 13.5 || TOUCH ? 'medium' : cost > 3 ? 'high' : 'ultra';
     // High is within reach of a modest chip as long as it starts without the extras, and so is Medium on a large screen.
     const ease = (tier === 'high' && cost > 5.2) || (tier === 'medium' && cost > 15) ? EASE[tier].length : 0;
-    const scale = tier === 'medium' && cost > BUDGET ? Math.max(0.62, Math.sqrt(BUDGET / cost)) : ease ? 0.8 : 1;
+    const scale = tier === 'medium' && cost > BUDGET ? Math.max(LEAST + 0.02, Math.sqrt(BUDGET / cost)) : ease ? 0.8 : 1;
     this.measured = { tier, scale, cost, ease };
     // A machine that starts with everything trimmed may need a lighter tier before long: those are built now, so that
     // changing to one during a race takes a blink.
@@ -354,9 +362,9 @@ export class View {
     f.length = 0;
     const cost = this.costs.length > 8 ? part(this.costs, 0.7) : null; // frames take turns with the heavy work
     this.costs.length = 0;
-    const least = this.wish ? 0.45 : this.post ? 0.6 : 0.7;
+    const least = this.wish && !TOUCH ? 0.45 : this.post ? LEAST : 0.7;
     const room = this.ease < this.most;
-    const floor = room ? Math.min(0.8, this.scale) : least;
+    const floor = room ? Math.min(TOUCH ? 0.9 : 0.8, this.scale) : least;
     let to = this.scale;
     if (cost !== null) {
       const ideal = this.scale * Math.sqrt(BUDGET / cost);
@@ -394,7 +402,7 @@ export class View {
       else if (!this.wish) {
         // Another tier needs other shaders, and that would be felt. Until the race is over a softer picture has to do.
         this.wish = tier;
-        this.post?.setSamples(0);
+        if (!TOUCH) this.post?.setSamples(0);
       }
     }
   }
