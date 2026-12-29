@@ -64,6 +64,7 @@ const EASE = {
 };
 const eased = (name, steps) => EASE[name].slice(0, steps).reduce((o, step) => ({ ...o, ...step(o) }), QUALITY[name]);
 
+const TRIMMED = 10.5; // more than this in the menu for a trimmed Medium, and it will not hold sixty frames a second on the road
 const BUDGET = 12.6; // milliseconds of graphics time per frame that leave room for sixty frames a second
 const part = (a, k) => a.slice().sort((x, y) => x - y)[Math.floor(a.length * k)];
 const median = (a) => part(a, 0.5);
@@ -162,36 +163,10 @@ export class View {
    * The limits below are for frames drawn at Medium, so a tier chosen by hand must not be timed.
    */
   async measure() {
-    const { gl } = this;
     if (!this.auto || this.measured || this.tier !== 'medium' || this.measuring) return;
     this.measuring = true;
     await this.preparing;
-    const px = new Uint8Array(4);
-    const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    // A graphics chip that was idling runs at a fraction of its speed and takes up to a second or two to wake up, so
-    // frames are drawn in fours until they stop getting faster, and the best four count.
-    let cost = Infinity;
-    let since = 0;
-    const began = performance.now();
-    for (let round = 0; since < 5 && performance.now() - began < 3200; round++) {
-      wait();
-      await new Promise((r) => setTimeout(r, 0)); // timers can only be read in a new task
-      this.#collect();
-      this.costs.length = 0;
-      const t = performance.now();
-      for (let i = 0; i < 4; i++) this.render();
-      wait();
-      const whole = (performance.now() - t) / 4;
-      for (let i = 0; i < 10 && this.asked.length; i++) {
-        await new Promise((r) => setTimeout(r, 4));
-        this.#collect();
-      }
-      if (!round) continue; // still preparing things, and timers from another tier may have come in
-      // Without a timer the whole frame is all there is to go by; about a third of it is the processor's.
-      const now = this.costs.length > 2 ? median(this.costs) : whole * 0.65;
-      since = now < cost * 0.94 || performance.now() - began < 900 ? 0 : since + 1;
-      cost = Math.min(cost, now);
-    }
+    const cost = await this.#time(4, 900, 3200);
     if (!this.auto) return void (this.measuring = false); // somebody picked a tier meanwhile
     const tier = cost > (TOUCH ? 38 : 30) ? 'low' : cost > 13.5 || TOUCH ? 'medium' : cost > 3 ? 'high' : 'ultra';
     // High is within reach of a modest chip as long as it starts without the extras, and so is Medium on a large screen.
@@ -207,9 +182,51 @@ export class View {
         await this.preparing;
       }
     }
-    this.measuring = false;
     if (this.auto) this.setQuality('auto');
     await this.preparing;
+    // On some chips the size of the picture is not what costs the time. If the trimmed Medium is still too much, the
+    // race starts on Low rather than changing to it halfway.
+    if (ease && tier === 'medium' && this.auto) {
+      this.measured.trimmed = await this.#time(6, 300, 1500);
+      if (this.auto && this.measured.trimmed > TRIMMED) {
+        Object.assign(this.measured, { tier: 'low', scale: 1, ease: 0 });
+        this.setQuality('auto');
+        await this.preparing;
+      }
+    }
+    this.measuring = false;
+  }
+
+  /** Milliseconds of graphics time for a frame, from the best of several rounds of n frames. */
+  async #time(n, least, most) {
+    const { gl } = this;
+    const px = new Uint8Array(4);
+    const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    // A graphics chip that was idling runs at a fraction of its speed and takes up to a second or two to wake up, so
+    // frames are drawn in rounds until they stop getting faster, and the best round counts.
+    let cost = Infinity;
+    let since = 0;
+    const began = performance.now();
+    for (let round = 0; since < 5 && performance.now() - began < most; round++) {
+      wait();
+      await new Promise((r) => setTimeout(r, 0)); // timers can only be read in a new task
+      this.#collect();
+      this.costs.length = 0;
+      const t = performance.now();
+      for (let i = 0; i < n; i++) this.render();
+      wait();
+      const whole = (performance.now() - t) / n;
+      for (let i = 0; i < 10 && this.asked.length; i++) {
+        await new Promise((r) => setTimeout(r, 4));
+        this.#collect();
+      }
+      if (!round) continue; // still preparing things, and timers from another tier may have come in
+      // Without a timer the whole frame is all there is to go by; about a third of it is the processor's.
+      const now = this.costs.length > 2 ? median(this.costs) : whole * 0.65;
+      since = now < cost * 0.94 || performance.now() - began < least ? 0 : since + 1;
+      cost = Math.min(cost, now);
+    }
+    return cost;
   }
 
   /** Reads the timers of frames the graphics chip has finished with. */
@@ -245,6 +262,12 @@ export class View {
   /** Builds the shaders of the new tier beside the game. Built while drawing, they would stop everything for seconds. */
   #prepare() {
     if (!this.last) return; // still loading, and warm() is to come
+    if (this.built.has(this.tier)) {
+      // Everything is there from before: the next frame only has to pick it up again.
+      this.preparing = null;
+      this.frames.length = this.costs.length = 0;
+      return;
+    }
     const r = this.renderer;
     const built = [];
     // They differ with what they draw into: the screen, or a picture such as the one in the driver's mirrors.
@@ -290,8 +313,12 @@ export class View {
     const h = innerHeight;
     // With the picture pipeline only the scene shrinks and is sharpened on its way to the full-size screen.
     const pr = Math.min(devicePixelRatio || 1, 2, this.q.pixelRatio) * (this.post ? 1 : this.scale);
-    this.renderer.setPixelRatio(pr);
-    this.renderer.setSize(w, h);
+    // Giving the canvas a size makes the graphics chip finish all it has in hand, even if the size is the same.
+    if (this.size !== `${w} ${h} ${pr}`) {
+      this.size = `${w} ${h} ${pr}`;
+      this.renderer.setPixelRatio(pr);
+      this.renderer.setSize(w, h);
+    }
     const px = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.post?.setSize(Math.round(px.x * this.scale), Math.round(px.y * this.scale), this.scale);
     this.mirror.setSize(px.x, px.y);
@@ -377,6 +404,9 @@ export class View {
     // Waiting for the end of the race to change tier: sharpness is all there is left to give.
     if (this.wish && frame > 17.4) to = Math.min(to, this.scale - 0.08);
     else if (this.wish) to = Math.min(to, this.scale);
+    // Without the picture pipeline the canvas itself changes size, and that is felt: rarely, then, and during a race only down.
+    if (!this.post && to > this.scale && this.busy) to = this.scale;
+    else if (!this.post && to < this.scale) to = Math.min(to, this.scale - 0.1);
     to = Math.min(1, Math.max(floor, Math.round(to * 50) / 50));
     if (to !== this.scale) {
       this.scale = to;
@@ -411,8 +441,8 @@ export class View {
     this.wish = null;
     this.slow = 0;
     this.frames.length = this.costs.length = 0;
-    this.scale = 0.9;
-    this.measured = { tier, scale: 0.9, ease: tier === 'medium' ? 1 : 0 };
+    this.scale = tier === 'low' ? 1 : 0.9;
+    this.measured = { tier, scale: this.scale, ease: tier === 'medium' ? 1 : 0 };
     this.#tier(tier);
     if (this.measured.ease) this.#easeTo(this.measured.ease);
   }
