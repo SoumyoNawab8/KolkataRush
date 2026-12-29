@@ -216,15 +216,16 @@ const SURFACE = {
     }
     wetMask = max( max( wetMask, damp * ( 0.25 + 0.6 * uWet ) ), sheen );`,
   grass: `
-    float winter = 0.62 * ( 1.0 - smoothstep( 0.1, 0.7, uWet ) );
+    float arid = 1.0 - smoothstep( 0.1, 0.7, uWet );
+    float winter = 0.74 * arid;
     diffuseColor.rgb = mix( diffuseColor.rgb, dot( diffuseColor.rgb, vec3( 0.35, 0.55, 0.1 ) ) * vec3( 1.32, 1.18, 0.72 ), winter ); // grass turns to straw in the dry months
     vec4 nA = texture2D( tNoise, vWp.xz / 210.0 );
     vec4 nB = texture2D( tNoise, vWp.zx / 37.0 );
     float dry = smoothstep( 0.42, 0.68, nA.r * 0.55 + nB.g * 0.45 );
-    float bare = smoothstep( 0.62, 0.78, nA.g * 0.5 + nB.r * 0.5 );
+    float bare = smoothstep( mix( 0.62, 0.42, arid ), mix( 0.78, 0.62, arid ), nA.g * 0.5 + nB.r * 0.5 ); // trodden earth between the tufts
     float lum = dot( diffuseColor.rgb, vec3( 0.3, 0.6, 0.1 ) ) * 6.5;
     diffuseColor.rgb = mix( diffuseColor.rgb * vec3( 0.86, 1.0, 0.8 ), vec3( 0.20, 0.17, 0.07 ) * lum, dry * 0.72 );
-    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.29, 0.215, 0.13 ) * ( 0.7 + 0.3 * lum ), bare * 0.85 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.29, 0.215, 0.13 ), vec3( 0.36, 0.285, 0.195 ), arid ) * ( 0.7 + 0.3 * lum ), bare * 0.88 );
     diffuseColor.rgb *= 0.82 + 0.36 * nB.b;`,
   masonry: `
     vec4 nA = texture2D( tNoise, vec2( vWp.x + vWp.z, vWp.y * 0.35 ) / 23.0 );
@@ -314,7 +315,7 @@ const SURFACE = {
     // Street dust greys the leaves until the rain washes them; no two trees are quite the same green.
     vec4 nA = texture2D( tNoise, vWp.xz / 61.0 );
     float lum = dot( diffuseColor.rgb, vec3( 0.25, 0.65, 0.1 ) );
-    diffuseColor.rgb = mix( diffuseColor.rgb, lum * vec3( 1.10, 1.0, 0.72 ), 0.30 - 0.22 * uWet );
+    diffuseColor.rgb = mix( diffuseColor.rgb, lum * vec3( 1.16, 1.0, 0.66 ), 0.46 - 0.36 * uWet );
     diffuseColor.rgb *= vec3( 0.86 + 0.34 * nA.r, 0.90 + 0.2 * nA.g, 0.92 );`,
 };
 

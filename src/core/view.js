@@ -9,22 +9,22 @@ import { installLamps } from '../world/lampLight.js';
 export const QUALITY = {
   ultra: {
     label: 'Ultra', pixelRatio: 2, shadow: 4096, shadowReach: 120, density: 1, drawNear: 900, drawFar: 1700, trees: [110, 260, 60], crowd: [60, 320, 1], sky: 1024,
-    street: { count: 8, size: 1024, soft: 2.6 }, normalMaps: true, clearcoat: true, traffic: [15, 11], particles: 1,
+    street: { count: 8, size: 1024, soft: 2.6 }, normalMaps: true, clearcoat: true, traffic: [18, 13], particles: 1,
     post: { samples: 4, ao: 18, fog: 28, blur: 16 }, mirror: { scale: 0.75, reach: 700, every: 1 }, probe: { size: 512, reach: 420, every: 1 },
   },
   high: {
     label: 'High', pixelRatio: 2, shadow: 2048, shadowReach: 85, density: 1, drawNear: 760, drawFar: 1700, trees: [70, 170, 60], crowd: [34, 220, 1], sky: 1024,
-    street: { count: 8, size: 1024, soft: 2.6 }, normalMaps: true, clearcoat: true, traffic: [15, 11], particles: 1,
+    street: { count: 8, size: 1024, soft: 2.6 }, normalMaps: true, clearcoat: true, traffic: [18, 13], particles: 1,
     post: { samples: 4, ao: 12, fog: 18, blur: 10 }, mirror: { scale: 0.5, reach: 420, every: 1 }, probe: { size: 256, reach: 420, every: 1 },
   },
   medium: {
     label: 'Medium', pixelRatio: 1.25, shadow: 1024, shadowReach: 60, density: 0.7, drawNear: 480, drawFar: 1200, trees: [30, 80, 38], crowd: [16, 140, 0.8], sky: 768,
-    street: { count: 8, size: 512, soft: 1.5 }, normalMaps: true, clearcoat: true, traffic: [14, 8], particles: 0.6,
+    street: { count: 8, size: 512, soft: 1.5 }, normalMaps: true, clearcoat: true, traffic: [17, 10], particles: 0.6,
     post: { samples: 2, ao: 7, fog: 9, blur: 7 }, mirror: { scale: 0.28, reach: 200, every: 2 }, probe: { size: 128, reach: 170, every: 3 },
   },
   low: {
     label: 'Low', pixelRatio: 1, shadow: 0, shadowReach: 50, density: 0.42, drawNear: 340, drawFar: 850, trees: [10, 45, 14], crowd: [0, 80, 0.45], sky: 512,
-    street: { count: 0, size: 64, soft: 1 }, normalMaps: false, clearcoat: false, traffic: [13, 5], particles: 0.25,
+    street: { count: 0, size: 64, soft: 1 }, normalMaps: false, clearcoat: false, traffic: [14, 6], particles: 0.25,
     post: null, mirror: { scale: 0, reach: 0, every: 1 }, probe: { size: 0 },
   },
 };

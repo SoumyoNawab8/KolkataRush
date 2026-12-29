@@ -100,13 +100,16 @@ export class CityKit {
     fallen.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(0.75), 3));
     this.forest.define('litter', [{ geometry: fallen, material: mat.litter }], null, { ground: true });
     // The same railing with its bars painted yellow, as some panels are in New Town.
-    inst.define('fence_yellow', model('fence', mat).map((p) => {
+    const repaint = (hex, all) => model('fence', mat).map((p) => {
       const g = p.geometry.clone();
       const c = g.attributes.color;
-      const y = new THREE.Color('#dcae1e');
-      if (c) for (let i = 0; i < c.count; i++) if (c.getX(i) > c.getZ(i) * 0.8) c.setXYZ(i, y.r, y.g, y.b);
+      const y = new THREE.Color(hex);
+      if (c) for (let i = 0; i < c.count; i++) if (all || c.getX(i) > c.getZ(i) * 0.8) c.setXYZ(i, y.r, y.g, y.b);
       return { ...p, geometry: g };
-    }), { keep: true });
+    });
+    inst.define('fence_yellow', repaint('#dcae1e'), { keep: true });
+    inst.define('fence_cream', repaint('#d9bd76'), { keep: true });
+    inst.define('fence_green', repaint('#24523a', true), { keep: true }); // round the gardens of the median by Eco Park
     inst.define('dish', [{ geometry: dish().build(), material: mat.paint, cast: false }], { keep: true });
     inst.define('water_tank', model('water_tank', mat).map((p) => ({ ...p, cast: false })), { range: 'far', thin: true });
     for (const [n, parts] of Object.entries(looseProps(mat, this.track.half))) inst.define(n, parts, n === 'portal' ? { range: 'far' } : { keep: true });
@@ -193,7 +196,7 @@ export class CityKit {
   }
 
   /** Both carriageways, kerbs, footpaths, median, fences and any elevated sections. openings: { L, R } lists of [s, half width]. */
-  road({ openings = { L: [], R: [] }, medianFence = () => false, medianRail = () => false, yellow = () => false } = {}) {
+  road({ openings = { L: [], R: [] }, medianFence = () => false, medianRail = () => false, yellow = () => false, cream = () => false } = {}) {
     const { P, O, half, length } = this.track;
     const { mat } = this;
     const lampS = P.s;
@@ -234,7 +237,7 @@ export class CityKit {
       const i = P.indexAt(s);
       if (raised(i)) continue;
       if (openL(i) || openL(Math.min(P.n - 1, i + 1))) this.inst.add('barricade', this.matrix(s, -half - 0.7, { yaw: Math.PI / 2, y: 0.02 }), s);
-      else this.inst.add('fence', this.matrix(s, -half - 0.6, { yaw: Math.PI / 2, y: 0.2 }), s);
+      else this.inst.add(cream(s) && (s / 3) % 6 > 1 ? 'fence_cream' : 'fence', this.matrix(s, -half - 0.6, { yaw: Math.PI / 2, y: 0.2 }), s);
     }
     this.#elevated();
   }
@@ -282,6 +285,11 @@ export class CityKit {
       const i = P.indexAt(s);
       const panel = yellow(s) && (s / 3) % 5 > 1 ? 'fence_yellow' : 'fence';
       if (!wide(i) && (high(i) ? railed(s) : fenced(s))) this.inst.add(panel, this.matrix(s, half + 0.32 + gap[i] / 2, { yaw: Math.PI / 2, y: P.y[i] + 0.2 }), s);
+    }
+    for (let s = 3; s < P.length - 3; s += 3) {
+      const i = P.indexAt(s);
+      if (!wide(i) || high(i) || fenced(s)) continue;
+      for (const lat of [half + 0.6, half + 0.04 + gap[i]]) this.inst.add('fence_green', this.matrix(s, lat, { yaw: Math.PI / 2, y: P.y[i] + 0.2 }), s);
     }
     // Blue and white painted crash blocks on the flyovers, where nothing can grow.
     const block = [[-0.3, 0.1], [-0.26, 0.95], [0.26, 0.95], [0.3, 0.1]];

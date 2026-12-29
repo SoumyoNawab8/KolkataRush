@@ -128,9 +128,9 @@ function road() {
 
   const color = canvas(W, H, (g) => {
     g.drawImage(base, 0, 0);
-    paint(g, 'rgba(236,236,228,.92)', 'rgba(236,184,40,.92)');
+    paint(g, 'rgba(222,220,208,.8)', 'rgba(222,176,56,.8)');
     // Wear the paint back so it does not look freshly printed.
-    grain(g, W, H, rng, 9000, 50, 80, 0.3, 2.2);
+    grain(g, W, H, rng, 15000, 50, 84, 0.4, 2.6);
   });
 
   const rough = canvas(512, 512, (g) => {

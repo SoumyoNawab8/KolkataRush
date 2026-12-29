@@ -129,7 +129,7 @@ const COMPOSITE = `${COMMON}
   uniform vec3 uEye, uFwd;
   uniform vec2 uHalfTexel;
   uniform mat4 uCarInv;
-  uniform float uAo;
+  uniform float uAo, uSlope;
   void main() {
     float d = texture( tDepth, vUv ).r;
     vec3 w = worldAt( vUv, d );
@@ -152,8 +152,10 @@ const COMPOSITE = `${COMMON}
     float occ = mix( 1.0, ao, uAo * ( 1.0 - 0.55 * smoothstep( 0.4, 1.6, lum ) ) );
     c *= mix( vec3( 1.0 ), vec3( occ, occ, occ ) + ( 1.0 - occ ) * c * 0.25, 1.0 );
     c = c * fog.a + fog.rgb;
+    // The box stops just above the road, which has to streak past under the car like the rest of it.
     vec3 q = ( uCarInv * vec4( w, 1.0 ) ).xyz;
-    float car = d < 1.0 && all( lessThan( abs( q - vec3( 0.0, 0.72, 0.0 ) ), vec3( 1.2, 0.74, 2.65 ) ) ) ? 1.0 : 0.0;
+    q.y -= uSlope * q.z;
+    float car = d < 1.0 && all( lessThan( abs( q - vec3( 0.0, 0.77, 0.0 ) ), vec3( 1.2, 0.71, 2.65 ) ) ) ? 1.0 : 0.0;
     outColor = vec4( min( c, vec3( 60.0 ) ), car );
   }`;
 
@@ -188,6 +190,7 @@ const FINAL = `${COMMON}
   layout( location = 0 ) out vec4 outColor;
   uniform sampler2D tMap, tBloom;
   uniform mat4 uPrevViewProj;
+  uniform vec3 uEye;
   uniform float uSharp, uShutter, uRush, uBloom, uExposure, uTime, uSaturation, uContrast, uVignette, uGrain, uAspect;
   uniform vec3 uShadowTint, uHighTint;
 
@@ -209,7 +212,8 @@ const FINAL = `${COMMON}
       vec3 w = worldAt( vUv, texture( tDepth, vUv ).r );
       vec4 p = uPrevViewProj * vec4( w, 1.0 );
       vec2 v = p.w > 0.0 ? ( vUv - ( p.xy / p.w * 0.5 + 0.5 ) ) * uShutter : vec2( 0.0 );
-      v += mid * uRush * smoothstep( 0.2, 0.75, length( mid ) ) * 0.05;
+      // Speed pulls at what is near; the sky, the moon and far towers stand still.
+      v += mid * uRush * smoothstep( 0.2, 0.75, length( mid ) ) * 0.05 * smoothstep( 420.0, 60.0, distance( w, uEye ) );
       v *= min( 1.0, 0.03 / max( length( v ), 1e-5 ) );
       if ( length( v * vec2( uAspect, 1.0 ) ) > 0.0012 ) {
         float sum = 1.0;
@@ -276,7 +280,7 @@ export class Post {
     this.mix = pass(COMPOSITE, {
       tDepth: depth, uInvViewProj: invViewProj, uEye: eye, uFwd: fwd,
       tScene: u(this.sceneRT.texture), tAo: u(this.airRT.textures[0]), tFog: u(this.airRT.textures[1]),
-      uHalfTexel: u(new THREE.Vector2()), uCarInv: u(new THREE.Matrix4()), uAo: u(0.85),
+      uHalfTexel: u(new THREE.Vector2()), uCarInv: u(new THREE.Matrix4()), uSlope: u(0), uAo: u(0.85),
     });
     this.down = pass(BLOOM_DOWN, { tMap: u(null), uTexel: u(new THREE.Vector2()), uThreshold: u(0) });
     this.up = pass(BLOOM_UP, { tMap: u(null), uTexel: u(new THREE.Vector2()) }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor });
@@ -385,6 +389,7 @@ export class Post {
     r.shadowMap.autoUpdate = false;
     this.#draw(air, this.airRT);
     mix.uniforms.uCarInv.value.makeRotationY(f.pose.heading).setPosition(f.pose.x, f.pose.y, f.pose.z).invert();
+    mix.uniforms.uSlope.value = f.pose.slope;
     this.#draw(mix, this.mixRT);
 
     let src = this.mixRT;

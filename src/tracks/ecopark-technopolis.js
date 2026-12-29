@@ -74,7 +74,7 @@ export default {
     const yellow = (s) => [[2600, 2640], [2925, 2960], [4040, 4100], [4500, 4560], [4600, 4660], [4860, 4900]].some(([a, b]) => s > at(a) && s < at(b));
 
     kit.ground();
-    kit.road({ openings: { L: list(map.opens.L), R: list(map.opens.R) }, medianFence: (s) => s > gate, medianRail: (s) => s < at(5340), yellow });
+    kit.road({ openings: { L: list(map.opens.L), R: list(map.opens.R) }, medianFence: (s) => s > gate, medianRail: (s) => s < at(5340), yellow, cream: (s) => s > at(2790) && s < at(3080) });
     kit.streets(map.roads);
     kit.water(map.water, map.canals);
 

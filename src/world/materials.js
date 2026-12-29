@@ -62,7 +62,7 @@ export function createMaterials(tex) {
     wear: std({ map: tex.wear.map, normalMap: tex.wear.normal, roughness: 0.86, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...lit }),
     vehicle: std({ vertexColors: true, roughness: 0.32, metalness: 0.25 }),
     sideRoad: std({ map: tex.road.map, roughness: 0.92 }),
-    kerb: std({ map: tex.kerb, normalMap: tex.concrete.normal, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.7, ...lit }),
+    kerb: std({ color: 0xd2c9b8, map: tex.kerb, normalMap: tex.concrete.normal, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.7, ...lit }),
     pavers: std({ map: tex.pavers.map, normalMap: tex.pavers.normal, roughness: 0.88, ...lit }),
     grass: std({ map: tex.grass.map, normalMap: tex.grass.normal, roughness: 1 }),
     medianGrass: std({ map: tex.grass.map, normalMap: tex.grass.normal, roughness: 1, ...lit }),

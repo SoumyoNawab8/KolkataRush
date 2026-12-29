@@ -93,6 +93,7 @@ price is `KINDS` in `src/world/breakables.js`. Buildings, trees, viaduct piers a
 
 The car dents where it is struck, loses lamps, mirrors and the rear wing, cracks its windscreen, smokes, pulls to one side
 and loses power (`src/vehicle/damage.js`). Traffic dents too, and badly hit cars stop with their hazard lamps on.
+Motorcyclists move over as you come up behind them and are never knocked down.
 Restarting repairs everything. The finish sheet shows the damage and a repair bill in made-up rupees.
 
 ## Cockpit

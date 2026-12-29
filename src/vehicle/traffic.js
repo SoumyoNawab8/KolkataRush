@@ -1,4 +1,4 @@
-// Ambient Kolkata traffic: yellow Ambassador taxis, blue-and-white buses, autos and hatchbacks.
+// Ambient Kolkata traffic: yellow Ambassador taxis, blue-and-white buses, autos, hatchbacks and motorcycles.
 // Each type is one merged, vertex-coloured mesh drawn with a single InstancedMesh.
 
 import * as THREE from 'three';
@@ -6,6 +6,7 @@ import { GeoBuilder } from '../world/geometry.js';
 import { weather } from '../world/shading.js';
 import { buildBody } from './bodywork.js';
 import { TUNING } from './physics.js';
+import { ridden } from './motorcycle.js';
 import { makeRng } from '../core/rng.js';
 
 const LANES = [-5.25, -1.75, 1.75, 5.25];
@@ -146,7 +147,7 @@ function auto() {
 /** The same vehicles standing at the kerb. */
 export const PARKED = { taxi: ambassador, hatch: hatchback, auto };
 
-const HATCH_COLORS = ['#c9ccd0', '#8c1d18', '#23364f', '#ecebe6', '#4b5157', '#7a5a3a', '#14532d'];
+const HATCH_COLORS = ['#ecebe6', '#dfe0de', '#c9ccd0', '#f1f0ec', '#8c1d18', '#23364f', '#ecebe6', '#4b5157', '#7a5a3a', '#14532d'];
 
 /**
  * Dents for instanced cars: aDent holds where the worst blow landed (x, z in the car's own metres), how hard
@@ -183,16 +184,21 @@ export class Traffic {
     this.track = track;
     this.rng = makeRng(4242);
     this.material = dented(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.12 }), 'gloss'));
+    const cloth = dented(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.08 }), 'gloss'));
+    const alone = ridden('#a3170f', { shirt: '#d9dce0', trousers: '#2b3442', skin: '#8a5a3c', helmet: '#b51d16' });
+    const pair = ridden('#15171a', { shirt: '#3f6ea3', trousers: '#4a4438', skin: '#7a4e33', helmet: '#17181a' }, { shirt: '#c9822e', trousers: '#23252b', skin: '#94643f', helmet: null });
     this.types = [
-      { ...ambassador(), weight: 0.4, speed: [12, 17], count: 14 },
-      { ...hatchback(), weight: 0.27, speed: [14, 20], count: 12, tint: true },
-      { ...bus(), weight: 0.15, speed: [9, 13], count: 8 },
-      { ...auto(), weight: 0.18, speed: [8, 12], count: 9 },
+      { ...ambassador(), weight: 0.22, speed: [12, 17], count: 10 },
+      { ...hatchback(), weight: 0.31, speed: [14, 20], count: 14, tint: true },
+      { ...bus(), weight: 0.11, speed: [9, 13], count: 6 },
+      { ...auto(), weight: 0.13, speed: [8, 12], count: 7 },
+      { ...alone, weight: 0.13, speed: [11, 17], count: 8, material: cloth },
+      { ...pair, weight: 0.1, speed: [10, 15], count: 6, material: cloth },
     ];
     for (const t of this.types) {
       t.dents = new THREE.InstancedBufferAttribute(new Float32Array(t.count * 4), 4).setUsage(THREE.DynamicDrawUsage);
       t.body.setAttribute('aDent', t.dents);
-      t.mesh = new THREE.InstancedMesh(t.body, this.material, t.count);
+      t.mesh = new THREE.InstancedMesh(t.body, t.material || this.material, t.count);
       t.lamp = new THREE.InstancedMesh(t.lights, mats.glow, t.count);
       t.mesh.castShadow = t.mesh.receiveShadow = true;
       for (const m of [t.mesh, t.lamp]) {
@@ -235,9 +241,10 @@ export class Traffic {
       const half = type.length / 2;
       // Staggered spacing guarantees there is always a gap to thread.
       if (this.cars.some((c) => c.oncoming === oncoming && Math.abs(c.s - s) < half + c.type.length / 2 + (c.lane === lane ? 16 : 11))) continue;
+      const lat = LANES[lane] + (type.nimble ? rng.range(-0.9, 0.9) : 0);
       const speed = rng.range(...type.speed) + (oncoming ? 4 : lane * 0.9);
       this.cars.push({
-        at: { x: 0, z: 0, heading: 0, length: type.length, width: type.width, y0: 0.25, y1: type.length > 6 ? 3.3 : 1.45 }, type, s, lane, oncoming, lat: LANES[lane], home: LANES[lane], speed, cruise: speed,
+        at: { x: 0, z: 0, heading: 0, length: type.length, width: type.width, y0: 0.25, y1: type.length > 6 ? 3.3 : 1.45 }, type, s, lane, oncoming, lat, home: lat, lean: 0, speed, cruise: speed,
         yaw: 0, spin: 0, vLat: 0, hit: 0, passed: false, dent: [0, 0, 0, 0], wreck: 0, color: new THREE.Color(rng.pick(HATCH_COLORS)),
       });
       return;
@@ -291,7 +298,16 @@ export class Traffic {
         }
       } else {
         c.speed += (limit - c.speed) * Math.min(1, dt * (limit < c.speed ? 3.2 : 1.4));
-        c.lat += (c.home - c.lat) * Math.min(1, dt * 0.7);
+        let want = c.home;
+        // A motorcyclist looks in the mirror and moves over in good time.
+        if (c.type.nimble && !c.oncoming && c.s - ps > -3 && c.s - ps < 20 + player.speed && Math.abs(player.lat - c.lat) < 2.6) {
+          const room = track.half - 0.7;
+          want = player.lat + (c.lat < player.lat ? -2.9 : 2.9);
+          if (Math.abs(want) > room) want = player.lat - Math.sign(want) * 2.9;
+        }
+        const step = clampAbs((want - c.lat) * Math.min(1, dt * (want === c.home ? 0.7 : 3)), dt * 5);
+        c.lat += step;
+        c.lean += (step / Math.max(dt, 1e-4) * 0.09 - c.lean) * Math.min(1, dt * 6);
         c.yaw += (0 - c.yaw) * Math.min(1, dt * 1.6);
       }
       // Badly hit: it rolls to a halt with its hazard lamps going.
@@ -324,6 +340,15 @@ export class Traffic {
       }
     }
     if (os <= 0 || ol <= 0) return;
+    if (c.type.nimble) { // riders are only ever nudged aside, never knocked down
+      const edge = this.track.half - 0.4;
+      const side = Math.sign(dl) || 1;
+      const to = c.lat + side * ol;
+      c.lat = clampAbs(to, edge);
+      p.x -= road.rx * (to - c.lat);
+      p.z -= road.rz * (to - c.lat);
+      return;
+    }
 
     // Forward along the road, recovered from its right vector.
     const tx = road.rz;
@@ -405,6 +430,7 @@ export class Traffic {
       Object.assign(c.at, { x: pose.x, z: pose.z, heading: pose.heading + c.yaw });
       dummy.rotation.set(0, pose.heading + c.yaw + (c.oncoming ? Math.PI : 0), 0);
       dummy.rotateX((c.oncoming ? 1 : -1) * Math.atan(pose.slope));
+      if (c.lean) dummy.rotateZ(c.lean);
       dummy.updateMatrix();
       t.mesh.setMatrixAt(t.n, dummy.matrix);
       t.lamp.setMatrixAt(t.n, dummy.matrix);
