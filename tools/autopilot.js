@@ -14,6 +14,10 @@ export function attach(game, { aggression = 1, drift = false } = {}) {
         const ds = c.s - p.s;
         if (ds > -5 && ds < 160 && Math.abs(c.lat - l) < 2.4) room = Math.min(room, ds);
       }
+      for (const r of game.rivals?.phys || []) {
+        const ds = r.s - p.s;
+        if (ds > -5 && ds < 60 && Math.abs(r.lat - l) < 2.3) room = Math.min(room, Math.max(0, ds) + Math.max(0, r.speed - v + 4) * 12);
+      }
       const score = room - Math.abs(l - p.lat) * 5 - Math.abs(l) * 1.5;
       if (score > best + (l === lane ? -8 : 0)) {
         best = score;
@@ -73,7 +77,7 @@ export function attach(game, { aggression = 1, drift = false } = {}) {
   };
   game.unfreeze = () => (game.frame = live);
   /** Puts the car down at s in the given light and weather, runs some frames and freezes. */
-  game.place = (s, { lat = -1.75, time, weather, frames = 4, speed = 0 } = {}) => {
+  game.place = (s, { lat = -1.75, time, weather, frames = 4, speed = 0, rivals = false } = {}) => {
     game.frame = () => {};
     if (time) game.settings.time = time;
     if (weather) game.settings.weather = weather;
@@ -83,6 +87,7 @@ export function attach(game, { aggression = 1, drift = false } = {}) {
     if (weather) game.weather.choose(game.settings.time, weather);
     game.phys.reset(s, lat);
     game.traffic.reset(s);
+    if (rivals) game.rivals.reset(s);
     game.phys.vx = Math.sin(game.phys.heading) * speed;
     game.phys.vz = Math.cos(game.phys.heading) * speed;
     game.phys.snapshot(1, game.pose);

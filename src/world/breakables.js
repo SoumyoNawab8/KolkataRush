@@ -148,8 +148,10 @@ export class Breakables {
   #smash(o, p, force) {
     o.down = true;
     this.broken.push(o);
-    this.bill += o.def.cost;
-    this.count++;
+    if (!p.rival) { // the player only pays for their own mess
+      this.bill += o.def.cost;
+      this.count++;
+    }
     for (const { mesh, i } of o.refs) {
       mesh.setMatrixAt(i, NONE);
       mesh.instanceMatrix.needsUpdate = true;

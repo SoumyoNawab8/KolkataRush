@@ -10,11 +10,12 @@ export const formatTime = (t) => {
   const c = Math.floor(t * 100 + 1e-6);
   return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;
 };
+export const ordinal = (n) => ['1st', '2nd', '3rd', '4th'][n - 1];
 const formatDelta = (d) => `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`;
 
 export class UI {
   constructor() {
-    for (const id of ['hud', 'pad', 'menu', 'pause', 'finish', 'rotate', 'loading', 'time', 'speed', 'gear', 'tach', 'nitro', 'percent', 'routeFill', 'split', 'drift', 'toast', 'count', 'rushEdge', 'btnMute']) this[id] = $(id);
+    for (const id of ['hud', 'pad', 'menu', 'pause', 'finish', 'rotate', 'loading', 'time', 'place', 'speed', 'gear', 'tach', 'nitro', 'percent', 'routeFill', 'split', 'drift', 'toast', 'count', 'rushEdge', 'btnMute']) this[id] = $(id);
     this.timers = {};
     this.shown = {};
   }
@@ -176,7 +177,8 @@ export class UI {
     write(value);
   }
 
-  update({ time, car, progress, driftRun }) {
+  /** place: { at, of, note } in the race. rivals: for the map. */
+  update({ time, car, progress, driftRun, place, rivals }) {
     this.#set('time', formatTime(time), (v) => (this.time.textContent = v));
     this.#set('speed', Math.round(Math.abs(car.speed) * 3.6), (v) => (this.speed.textContent = v));
     this.#set('gear', car.vf < -0.5 ? 'R' : car.gear, (v) => (this.gear.textContent = v));
@@ -190,11 +192,15 @@ export class UI {
     });
     this.#set('pct', Math.floor(progress * 100), (v) => (this.percent.textContent = `${v}%`));
     this.#set('fill', Math.round((1 - progress) * 1000) / 10, (v) => (this.routeFill.style.clipPath = `inset(0 ${v}% 0 0 round 5px)`));
+    if (place) {
+      this.#set('place', place.at, (v) => (this.place.firstElementChild.textContent = v));
+      this.#set('placeNote', place.note, (v) => (this.place.lastElementChild.textContent = v));
+    }
     if (driftRun > 40) {
       this.#set('drift', Math.round(driftRun / 10) * 10, (v) => (this.drift.textContent = `Drift ${v}`));
       this.#flash('drift', 700);
     }
-    this.mini.draw(car);
+    this.mini.draw(car, rivals);
   }
 
   #flash(id, ms) {
@@ -242,8 +248,20 @@ export class UI {
     for (const b of this.count.children) b.classList.toggle('pop', b.textContent === text);
   }
 
-  results({ time, best, previous, isBest, splits, topSpeed, drift, finishName, damage, broken, bill }) {
-    $('finishTitle').textContent = `You reached ${finishName}`;
+  /** The race as it stands: rivals still on the road have no time yet. */
+  standings(order) {
+    const first = order[0].time;
+    const won = order[0].player;
+    const at = order.findIndex((e) => e.player) + 1;
+    $('finishTitle').textContent = won ? `You won the race to ${this.goal}` : `You came ${ordinal(at)} at ${this.goal}`;
+    $('finalOrder').innerHTML = order
+      .map((e, i) => `<tr class="${e.player ? 'you' : ''}"><td class="num">${i + 1}</td><td><i style="background:${e.dot || 'var(--brake)'}"></i>${e.name}</td><td>${e.time == null ? 'On the road' : i ? `+${(e.time - first).toFixed(2)}` : formatTime(e.time)}</td></tr>`)
+      .join('');
+  }
+
+  results({ time, best, previous, isBest, splits, topSpeed, drift, finishName, damage, broken, bill, order }) {
+    this.goal = finishName;
+    this.standings(order);
     $('finalTime').textContent = formatTime(time);
     $('finalNote').textContent = isBest
       ? previous ? `New best time, ${(previous - time).toFixed(2)} s faster than before` : 'First time on the board. Now beat it.'

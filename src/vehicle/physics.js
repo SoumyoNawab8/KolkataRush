@@ -49,6 +49,7 @@ export class CarPhysics {
       room: 0, roomSide: 0, kerb: 0, fuel: 0.82, heat: 0.45, power: 1, pull: 0,
     });
     this.events.length = 0;
+    this.road = p; // others may ask which way it runs before the first step
     this.prev = { x: this.x, z: this.z, y: this.y, heading: this.heading };
   }
 

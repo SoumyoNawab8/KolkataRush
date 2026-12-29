@@ -55,6 +55,13 @@ and pads that can rumble do so on hits and potholes.
 Nitro refills slowly by itself, faster while drifting, and by a chunk for each near miss.
 The best time and splits are kept in the browser's `localStorage`.
 
+## Rivals
+
+Three cars race against you, all made up for this game: *Baghini*, a V12 wedge with a tigress's stripes, *Rajbari GT*, a
+two-tone grand tourer, and *Jonaki*, an electric hypercar. They drive with the same physics as you, look for a way
+through the traffic, dent when hit and can be pushed around. When they get far ahead they ease off, and over the last 280 m
+nobody waits. Your place and the gap to the next car are beside the clock.
+
 ## Weather
 
 *Clear sky*, *Cloudy*, *Fog*, *Rain*, *Kalboishakhi* (a dust front, then a thunderstorm with gusts that push the car) and

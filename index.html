@@ -19,6 +19,7 @@
   <!-- In-race display -->
   <div id="hud" class="layer" hidden>
     <div class="clock">
+      <div id="place"><b class="num">4</b><small>/4</small><span></span></div>
       <div id="time" class="num">0:00.00</div>
       <div id="bestLine"></div>
       <div id="split" role="status"></div>
@@ -130,9 +131,14 @@
       <h2 id="finishTitle">You reached Technopolis</h2>
       <div id="finalTime" class="num">0:00.00</div>
       <p id="finalNote"></p>
-      <table>
-        <tbody id="finalSplits"></tbody>
-      </table>
+      <div class="tables">
+        <table class="order">
+          <tbody id="finalOrder"></tbody>
+        </table>
+        <table>
+          <tbody id="finalSplits"></tbody>
+        </table>
+      </div>
       <dl class="stats">
         <div><dt>Top speed</dt><dd id="finalTop" class="num"></dd></div>
         <div><dt>Drift score</dt><dd id="finalDrift" class="num"></dd></div>

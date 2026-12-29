@@ -63,12 +63,22 @@ export class RouteMap {
     this.draw();
   }
 
-  /** Pass a car state to add the player's arrow. */
-  draw(car = null) {
+  /** Pass a car state to add the player's arrow. others: [{ dot, at: { x, z } }], the rivals. */
+  draw(car = null, others = []) {
     const { g, canvas } = this;
     g.clearRect(0, 0, canvas.width, canvas.height);
     g.drawImage(this.base, 0, 0);
     if (!car) return;
+    for (const o of others) {
+      const [u, v] = this.map(o.at.x, o.at.z);
+      g.beginPath();
+      g.arc(u, v, 11, 0, 7);
+      g.fillStyle = o.dot;
+      g.strokeStyle = '#14264a';
+      g.lineWidth = 4;
+      g.fill();
+      g.stroke();
+    }
     const [x, y] = this.map(car.x, car.z);
     g.save();
     g.translate(x, y);

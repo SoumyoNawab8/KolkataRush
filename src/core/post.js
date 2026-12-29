@@ -190,6 +190,8 @@ const FINAL = `${COMMON}
   layout( location = 0 ) out vec4 outColor;
   uniform sampler2D tMap, tBloom;
   uniform mat4 uPrevViewProj;
+  uniform vec4 uMover[ 6 ], uMoverGo[ 6 ];
+  uniform int uMovers;
   uniform vec3 uEye;
   uniform float uSharp, uShutter, uRush, uBloom, uExposure, uTime, uSaturation, uContrast, uVignette, uGrain, uAspect;
   uniform vec3 uShadowTint, uHighTint;
@@ -210,10 +212,18 @@ const FINAL = `${COMMON}
     // Velocity from where this point sat on screen a moment ago. The car travels with the camera, so it stays sharp.
     if ( here.a < 0.5 ) {
       vec3 w = worldAt( vUv, texture( tDepth, vUv ).r );
-      vec4 p = uPrevViewProj * vec4( w, 1.0 );
+      // Other cars were somewhere else a frame ago: one that keeps pace with the player hardly smears.
+      vec3 was = w;
+      for ( int i = 0; i < uMovers; i ++ ) {
+        vec3 o = w - uMover[ i ].xyz;
+        float h = uMover[ i ].w;
+        vec2 q = abs( vec2( o.x * cos( h ) - o.z * sin( h ), o.x * sin( h ) + o.z * cos( h ) ) );
+        if ( o.y > 0.07 && o.y < 3.6 && all( lessThan( q, uMoverGo[ i ].zw ) ) ) was.xz -= uMoverGo[ i ].xy;
+      }
+      vec4 p = uPrevViewProj * vec4( was, 1.0 );
       vec2 v = p.w > 0.0 ? ( vUv - ( p.xy / p.w * 0.5 + 0.5 ) ) * uShutter : vec2( 0.0 );
       // Speed pulls at what is near; the sky, the moon and far towers stand still.
-      v += mid * uRush * smoothstep( 0.2, 0.75, length( mid ) ) * 0.05 * smoothstep( 420.0, 60.0, distance( w, uEye ) );
+      if ( was == w ) v += mid * uRush * smoothstep( 0.2, 0.75, length( mid ) ) * 0.05 * smoothstep( 420.0, 60.0, distance( w, uEye ) );
       v *= min( 1.0, 0.03 / max( length( v ), 1e-5 ) );
       if ( length( v * vec2( uAspect, 1.0 ) ) > 0.0012 ) {
         float sum = 1.0;
@@ -285,7 +295,7 @@ export class Post {
     this.down = pass(BLOOM_DOWN, { tMap: u(null), uTexel: u(new THREE.Vector2()), uThreshold: u(0) });
     this.up = pass(BLOOM_UP, { tMap: u(null), uTexel: u(new THREE.Vector2()) }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor });
     this.final = pass(FINAL, {
-      tDepth: depth, uInvViewProj: invViewProj, tMap: u(this.mixRT.texture), tBloom: u(this.bloomRT[0].texture), uPrevViewProj: u(new THREE.Matrix4()),
+      tDepth: depth, uInvViewProj: invViewProj, tMap: u(this.mixRT.texture), tBloom: u(this.bloomRT[0].texture), uPrevViewProj: u(new THREE.Matrix4()), uMovers: u(0), uMover: u(Array.from({ length: 6 }, () => new THREE.Vector4())), uMoverGo: u(Array.from({ length: 6 }, () => new THREE.Vector4())),
       uSharp: u(0.2), uShutter: u(0), uRush: u(0), uBloom: u(0.3), uExposure: u(1), uTime: shared.uTime, uSaturation: u(1), uContrast: u(0), uVignette: u(0.3), uGrain: u(0.03), uAspect: u(1.7),
       uShadowTint: u(new THREE.Vector3(1, 1, 1)), uHighTint: u(new THREE.Vector3(1, 1, 1)),
     }, { defines: { BLUR_TAPS: o.blur } });
@@ -409,6 +419,12 @@ export class Post {
     // The shutter stays open for the same time whatever the frame rate.
     final.uniforms.uShutter.value = Math.min(0.9, 0.0062 / Math.max(f.dt, 0.004));
     final.uniforms.uRush.value = f.rush;
+    const movers = f.movers || [];
+    final.uniforms.uMovers.value = movers.length;
+    movers.forEach((m, i) => {
+      final.uniforms.uMover.value[i].set(m.x, m.y, m.z, m.heading);
+      final.uniforms.uMoverGo.value[i].set(m.dx || 0, m.dz || 0, m.width / 2 + 0.15, m.length / 2 + 0.2);
+    });
     this.#draw(final, null);
     r.autoClear = auto;
     r.shadowMap.autoUpdate = auto2;

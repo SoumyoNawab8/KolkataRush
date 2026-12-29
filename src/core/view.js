@@ -99,6 +99,7 @@ export class View {
     this.slow = 0;
     this.calm = 0;
     this.tick = 0;
+    this.frame = 0;
     this.onTier = null;
     this.busy = false; // a race is on: the tier has to stay
     this.wish = null; // the tier Auto will change to after the race

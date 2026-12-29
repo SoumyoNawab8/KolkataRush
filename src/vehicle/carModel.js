@@ -67,7 +67,7 @@ export class CarModel {
 
     const paint = (this.paint = new THREE.MeshPhysicalMaterial({ color: PAINTS[0].color, metalness: 0.38, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 }));
     const glass = new THREE.MeshPhysicalMaterial({ color: 0x07090d, metalness: 0.1, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.4 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.72, metalness: 0.2, side: THREE.DoubleSide });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.72, metalness: 0.2, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
     // Lamps that shine through the paint shader: their colours are written by setLights and update.
     this.head = { L: { color: new THREE.Color() }, R: { color: new THREE.Color() } };
     this.turn = { L: new THREE.Color(), R: new THREE.Color() };
@@ -255,7 +255,7 @@ export class CarModel {
     // Wheels.
     const alloy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.9 });
     weather(alloy, 'gloss');
-    const wg = wheelParts(WHEEL.radius, alloy);
+    const wg = (this.wheelParts = wheelParts(WHEEL.radius, alloy));
     const caliper = new THREE.MeshPhysicalMaterial({ color: 0xc4170c, roughness: 0.4, clearcoat: 0.6 });
     this.wheels = [];
     for (const [x, z, front] of [[WHEEL.track - 0.02, WHEEL.front, true], [0.02 - WHEEL.track, WHEEL.front, true], [WHEEL.track, WHEEL.rear, false], [-WHEEL.track, WHEEL.rear, false]]) {

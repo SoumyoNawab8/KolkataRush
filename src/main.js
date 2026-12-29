@@ -22,8 +22,9 @@ import { CarModel, PAINTS } from './vehicle/carModel.js';
 import { Cockpit } from './vehicle/cockpit.js';
 import { Damage } from './vehicle/damage.js';
 import { CarPhysics } from './vehicle/physics.js';
+import { Rivals } from './vehicle/rivals.js';
 import { Traffic } from './vehicle/traffic.js';
-import { UI } from './ui/ui.js';
+import { UI, ordinal } from './ui/ui.js';
 
 const STEP = 1 / 120; // physics tick
 const STORE = 'kolkata-rush';
@@ -93,12 +94,15 @@ class Game {
     this.fx = new Effects(scene, this.textures, this.car);
     this.ambient = new Ambient(scene);
     this.traffic = new Traffic(scene, this.track, this.world.kit.mat);
+    this.rivals = new Rivals(scene, this.track, this.textures, this.car.wheelParts);
+    this.rivals.holes = this.phys.holes;
+    for (const p of this.rivals.phys) p.rival = true;
     this.cam = new ChaseCamera(this.view.camera);
     this.cam.mode = this.settings.camera % CAMERAS.length;
     this.sound = new Sound();
     this.sound.muted = this.settings.muted;
     this.lampLight = new LampLight(renderer, scene, this.world.kit);
-    this.lampLight.movers = [this.car.root, ...this.traffic.meshes, ...this.world.breakables.movers];
+    this.lampLight.movers = [this.car.root, ...this.traffic.meshes, ...this.rivals.fleet.movers, ...this.world.breakables.movers];
     this.star = {};
     this.shoutAt = new THREE.Vector3();
     this.own = { length: 4.5, width: 1.86, y0: 0.22, y1: 1.12 };
@@ -150,7 +154,7 @@ class Game {
     // Everything that is hidden now and may turn up in the middle of a race.
     this.view.warm([
       this.ambient.points, this.ambient.rain, this.ambient.splash, this.fx.water.points, this.cockpit.root,
-      ...this.fx.flames, this.fx.glow, this.car.beam, this.car.tailSpill, ...this.world.breakables.movers,
+      ...this.fx.flames, this.fx.glow, this.car.beam, this.car.tailSpill, ...this.rivals.fleet.decals, ...this.world.breakables.movers,
     ]);
     await step('Tuning the picture to this machine', 0.94);
     await this.view.measure();
@@ -182,6 +186,7 @@ class Game {
     this.q = q;
     this.world.setQuality(q);
     this.car.setQuality(q);
+    this.rivals.fleet.setQuality(q);
     const { renderer } = this.view;
     const shadows = q.shadow > 0;
     this.air.sun.castShadow = shadows;
@@ -418,6 +423,7 @@ class Game {
   resetCar() {
     this.phys.reset(this.track.startS, -1.75);
     this.traffic.reset(this.track.startS);
+    this.rivals.reset(this.track.startS);
     this.fx.clear();
     this.world.breakables.reset();
     this.lampLight.configure(this.q.street, this.view.camera);
@@ -453,6 +459,7 @@ class Game {
     const show = [
       () => ui.countdown('3'), () => ui.countdown('2'), () => ui.countdown('1'), () => ui.countdown('Go'),
       () => ui.notify('Near miss, nitro up'),
+      () => ui.notify('1st 2nd 3rd 4th place'),
       () => ui.checkpoint(-1, 'Biswa Bangla Gate', 61.23, -1.5),
       () => ui.checkpoint(-1, 'Biswa Bangla Gate', 84.56, 0.5),
       () => ui.driftResult(790),
@@ -465,14 +472,14 @@ class Game {
       const k = (i % 9) / 9;
       const car = Object.create(phys);
       for (const [key, value] of Object.entries({ speed: 3 + i * 3.1, vf: 5, gear: 1 + (i % 6), rpm: 0.4 + k * 0.6, nitro: 1 - k, nitroOn: i % 9 > 5 })) Object.defineProperty(car, key, { value });
-      ui.update({ time: i * 12.34, car, progress: i / 27, driftRun: i > 12 ? i * 40 : 0 });
+      ui.update({ time: i * 12.34, car, progress: i / 27, driftRun: i > 12 ? i * 40 : 0, place: { at: 1 + (i % 4), note: `Rajbari GT ${i * 35} m ahead` }, rivals: this.rivals.list });
       this.frame(1 / 60);
       await new Promise((r) => setTimeout(r, 34));
     }
     document.getElementById('shouts').textContent = '';
     ui.damage(this.damage);
     ui.resetRace();
-    ui.update({ time: 0, car: phys, progress: 0, driftRun: 0 }); // or the next race would open with these numbers
+    ui.update({ time: 0, car: phys, progress: 0, driftRun: 0, place: { at: 3, note: '' }, rivals: this.rivals.list }); // or the next race would open with these numbers
     this.toMenu();
     ui.loading.style.opacity = '';
     this.view.frames.length = this.view.costs.length = 0;
@@ -490,6 +497,7 @@ class Game {
     this.countdown = 3.6;
     this.lightState = 0;
     this.nextCp = 0;
+    this.placing = { at: 0, held: 0, told: 0, note: '' };
     this.splits = [];
     this.best = store.data.best[this.track.def.id] || null;
     this.wrongWay = 0;
@@ -516,6 +524,7 @@ class Game {
   }
 
   finish(overshoot) {
+    const { phys } = this;
     const id = this.track.def.id;
     const time = this.time - overshoot;
     const previous = this.best?.time;
@@ -525,6 +534,8 @@ class Game {
       store.save();
     }
     this.state = 'finished';
+    this.finalTime = time;
+    this.ranked = 0;
     this.input.enabled = false;
     this.sound.finish();
     this.phys.driftScore += this.phys.driftRun;
@@ -540,6 +551,7 @@ class Game {
       broken: this.world.breakables.count,
       bill: this.world.breakables.bill + Math.round(this.damage.total * 340) * 1000,
       finishName: this.track.landmarks.at(-1).name,
+      order: this.rivals.order(phys, time),
     });
     this.ui.show('finish', this.touch);
   }
@@ -580,8 +592,18 @@ class Game {
     const wasNitro = phys.nitroOn;
     phys.step(dt, input);
     if (phys.nitroOn && !wasNitro) this.sound.nitro();
-    this.traffic.update(dt, phys);
+    this.traffic.update(dt, phys, this.rivals.phys);
+    this.rivals.update(dt, phys, this.traffic.cars);
     if (this.state === 'race') for (const h of this.world.breakables.touch(phys)) this.smash(h);
+    for (const p of this.rivals.phys) {
+      if (Math.abs(p.s - phys.s) > 160) continue;
+      for (const h of this.world.breakables.touch(p)) {
+        p.vx *= 1 - h.slow;
+        p.vz *= 1 - h.slow;
+        this.lampLight.changed(h.x, h.z);
+        if (Math.abs(p.s - phys.s) < 45) this.sound.smash(h.sound, p.speed * 0.5);
+      }
+    }
 
     if (this.state === 'race') {
       const cp = this.track.checkpoints[this.nextCp];
@@ -603,6 +625,59 @@ class Game {
         this.wrongWay = 0.4;
       }
     }
+  }
+
+  /** Who is where, and who is next up the road or right behind. */
+  rank(dt) {
+    const g = this.placing;
+    const order = this.rivals.order(this.phys);
+    const at = order.findIndex((e) => e.player) + 1;
+    g.held = at === g.at ? g.held + dt : 0;
+    g.at = at;
+    // Said aloud once a change of places has lasted: side by side it may flip many times a second.
+    if (this.time > 6 && g.held > 0.9 && g.told !== at) {
+      if (g.told) this.ui.notify(at === 1 ? 'You take the lead' : at < g.told ? `Up to ${ordinal(at)}` : `Down to ${ordinal(at)}`, 1300);
+      g.told = at;
+    } else if (this.time <= 6) g.told = at;
+    if ((g.wait = (g.wait || 0) - dt) <= 0) {
+      g.wait = 0.25;
+      const next = order[at - 2] || order[1];
+      const m = Math.abs(next.s - this.phys.s);
+      g.note = this.time <= 0 ? '' : `${next.name} ${m < 10 ? Math.round(m) : Math.round(m / 5) * 5} m ${at > 1 ? 'ahead' : 'behind'}`;
+    }
+    return g;
+  }
+
+  /** What happens to the rivals is seen, heard and felt from the player's car. */
+  watch(dt) {
+    const { rivals, phys, fx, sound, world } = this;
+    const live = this.state === 'race' || this.state === 'finished';
+    const cam = this.view.camera;
+    const heard = [];
+    for (const r of rivals.list) {
+      const p = r.phys;
+      const away = Math.hypot(p.x - phys.x, p.z - phys.z);
+      const near = Math.max(0, 1 - away / 70);
+      const ear = this.shoutAt.set(p.x, p.y + 0.6, p.z).applyMatrix4(cam.matrixWorldInverse);
+      const d = Math.max(3, ear.length());
+      const [dx, dz] = [(phys.x - p.x) / Math.max(away, 1), (phys.z - p.z) / Math.max(away, 1)];
+      heard.push({ engine: r.engine, rpm: p.rpm, throttle: p.throttle, away: d, side: (ear.x / d) * 0.9, closing: (p.vx - phys.vx) * dx + (p.vz - phys.vz) * dz });
+      for (const e of p.events) {
+        if (e.type !== 'wall' && e.type !== 'car') continue;
+        const lx = e.at ? e.at[0] : (p.road.rx * Math.cos(p.heading) - p.road.rz * Math.sin(p.heading)) * e.side * 0.9;
+        const lz = e.at ? e.at[1] : 1.2;
+        const force = rivals.hurt(r, lx, lz, e.impact);
+        if (near <= 0) continue;
+        if (e.impact > 1.5) sound.thud(e.impact * near * 0.6);
+        const s = Math.sin(p.heading);
+        const c = Math.cos(p.heading);
+        fx.sparks(p.x + lx * c + lz * s, p.y, p.z - lx * s + lz * c, p.vx, p.vz, 4 + Math.round(Math.min(1, e.impact / 14) * 16));
+        if (force > 0.1) world.breakables.spray(p.x + lx * c + lz * s, p.y + 0.6, p.z - lx * s + lz * c, p.vx * 0.7, p.vz * 0.7, Math.round(force * 12), [r.dot, '#1a1b1d'], { size: 0.06 });
+      }
+      p.events.length = 0;
+      if (live && near > 0) fx.spray(dt, r.pose, p, r, 34);
+    }
+    sound.rivals(heard, this.state === 'race' ? 1 : this.state === 'finished' ? 0.6 : 0, this.inside);
   }
 
   /** The car has run into standing water. */
@@ -779,6 +854,12 @@ class Game {
     });
   }
 
+  /** The rivals and traffic nearest to a place. */
+  neighbours({ x, z }, count) {
+    const d = (c) => (c.x - x) ** 2 + (c.z - z) ** 2;
+    return [...this.rivals.near(x, z, 90).map((r) => r.at), ...this.traffic.nearest(x, z, count)].sort((a, b) => d(a) - d(b)).slice(0, count);
+  }
+
   // ------------------------------------------------------------ frame
 
   frame(dt) {
@@ -810,6 +891,14 @@ class Game {
     this.car.update(pose, shown, this.signal.on ? this.signal.side : 0);
     this.traffic.clock = this.clock;
     this.traffic.render(live ? this.acc : 0);
+    this.rivals.render(live ? this.acc / STEP : 1, shown, { lamps: this.weather.now.headlight > 0.3, dark: this.weather.now.headlight });
+    if (shown) this.watch(dt);
+    if (state === 'finished') {
+      // The sheet fills in as the others come home.
+      const home = this.rivals.list.filter((r) => r.time !== null).length;
+      if (home !== this.ranked) this.ui.standings(this.rivals.order(phys, this.finalTime));
+      this.ranked = home;
+    }
     if (shown) {
       this.fx.update(dt, this.clock, pose, phys, { wet: this.weather.wet, half: this.track.half, lamps: this.weather.now.lamps });
       this.wade();
@@ -823,7 +912,7 @@ class Game {
     this.world.update(this.clock, phys.s, this.view.camera, Object.assign(this.star, { x: pose.x, y: pose.y, z: pose.z, s: phys.s }));
     this.air.follow(pose.x, pose.y, pose.z, pose.heading);
     this.lampLight.update(phys.s, this.weather.now.lamps);
-    this.lampLight.boxes([Object.assign(this.own, { x: pose.x, z: pose.z, heading: pose.heading }), ...this.traffic.nearest(pose.x, pose.z, 3)]);
+    this.lampLight.boxes([Object.assign(this.own, { x: pose.x, z: pose.z, heading: pose.heading }), ...this.neighbours(pose, 3)]);
     this.fx.setViewport(this.view.drawHeight, this.view.camera.fov);
     shared.uTime.value = this.clock % 3600;
     const beam = this.lamps ? (0.12 + 0.88 * this.weather.now.headlight) * this.car.beamLeft : 0;
@@ -837,10 +926,17 @@ class Game {
       const v = Math.min(1, phys.speed / 76);
       const target = (Math.max(0, v - 0.45) * 0.9 + (phys.nitroOn ? 0.6 : 0)) * (this.inside ? 0.35 : 1);
       this.view.speed += (target - this.view.speed) * Math.min(1, dt * 5);
-      this.ui.update({ time: this.time, car: phys, progress: this.track.progress(phys.s), driftRun: phys.driftRun });
+      this.ui.update({ time: this.time, car: phys, progress: this.track.progress(phys.s), driftRun: phys.driftRun, place: this.rank(dt), rivals: this.rivals.list });
     } else this.view.speed = 0;
+    // Where the cars round about have moved since the last picture, for the motion blur.
+    const movers = this.neighbours(pose, 6);
+    for (const c of movers) {
+      [c.dx, c.dz] = c.seen === this.view.frame - 1 ? [c.x - c.px, c.z - c.pz] : [0, 0];
+      Object.assign(c, { px: c.x, pz: c.z, seen: this.view.frame });
+    }
+    this.view.frame++;
     this.view.render({
-      dt, sun: this.air.sun, pose, beam: beam * (this.inside ? 0.5 : 1), // less glare for eyes right behind the lamps
+      dt, movers, sun: this.air.sun, pose, beam: beam * (this.inside ? 0.5 : 1), // less glare for eyes right behind the lamps
       lamps: this.weather.now.halo > 0.05 ? this.world.lampsNear(phys.s, MAX_LAMPS) : [],
     });
   }

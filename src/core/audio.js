@@ -73,6 +73,7 @@ export class Sound {
     this.gale = this.#loop('bandpass', 420, 2.6);
     this.spray = this.#loop('bandpass', 5200, 0.7);
     this.wade = this.#loop('bandpass', 1500, 0.5);
+    this.others = [];
     this.splashes = [0, 1, 2, 3].map(() => this.#pour());
     this.lastSplash = 0;
 
@@ -138,6 +139,44 @@ export class Sound {
     s.connect(f).connect(g).connect(this.master);
     s.start(0, Math.random());
     return { f, g };
+  }
+
+  /** A rival's engine: two voices through one filter, placed left or right. */
+  #motor({ type, pitch }) {
+    const c = this.ctx;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 1.1;
+    const g = c.createGain();
+    g.gain.value = 0;
+    const side = c.createStereoPanner ? c.createStereoPanner() : c.createGain();
+    const osc = [[1, 0.6, type], [type === 'triangle' ? 1.5 : 0.5, 0.4, type === 'triangle' ? 'sine' : 'square']].map(([ratio, gain, wave]) => {
+      const o = c.createOscillator();
+      const k = c.createGain();
+      o.type = wave;
+      o.detune.value = (Math.random() - 0.5) * 24;
+      k.gain.value = gain;
+      o.connect(k).connect(f);
+      o.start();
+      return { o, ratio };
+    });
+    f.connect(g).connect(side).connect(this.master);
+    return { f, g, side, osc, pitch };
+  }
+
+  /** cars: [{ engine, rpm, throttle, away: metres, side: -1..1, closing: m/s towards the ear }]. */
+  rivals(cars, level, inside) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    cars.forEach((c, i) => {
+      const m = (this.others[i] ??= this.#motor(c.engine));
+      const near = 1 / (1 + (c.away / 9) ** 2);
+      const doppler = 340 / (340 - Math.max(-90, Math.min(90, c.closing)));
+      for (const { o, ratio } of m.osc) smooth(o.frequency, (44 + c.rpm * 172) * m.pitch * ratio * doppler, t, 0.04);
+      smooth(m.f.frequency, (300 + c.rpm * 1500 + c.throttle * 1500 + (m.pitch > 2 ? 900 : 0)) * (inside ? 0.45 : 1), t, 0.05);
+      smooth(m.g.gain, near < 0.004 ? 0 : level * near * (0.09 + c.throttle * 0.1) * (inside ? 0.7 : 1), t, 0.06);
+      if (m.side.pan) smooth(m.side.pan, Math.max(-0.85, Math.min(0.85, c.side)), t, 0.06);
+    });
   }
 
   setMuted(m) {

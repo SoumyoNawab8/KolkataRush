@@ -231,7 +231,7 @@ export class Traffic {
     return this.types[0];
   }
 
-  #spawn(oncoming, sMin, sMax) {
+  #spawn(oncoming, sMin, sMax, rivals = []) {
     const { rng } = this;
     const type = this.#pick();
     if (this.cars.filter((c) => c.type === type).length >= type.count) return;
@@ -241,6 +241,7 @@ export class Traffic {
       const half = type.length / 2;
       // Staggered spacing guarantees there is always a gap to thread.
       if (this.cars.some((c) => c.oncoming === oncoming && Math.abs(c.s - s) < half + c.type.length / 2 + (c.lane === lane ? 16 : 11))) continue;
+      if (!oncoming && rivals.some((r) => s - r.s > -30 && s - r.s < 40 + r.speed * 2)) continue; // not out of thin air in front of a rival
       const lat = LANES[lane] + (type.nimble ? rng.range(-0.9, 0.9) : 0);
       const speed = rng.range(...type.speed) + (oncoming ? 4 : lane * 0.9);
       this.cars.push({
@@ -258,17 +259,18 @@ export class Traffic {
     for (let i = 0; i < this.far; i++) this.#spawn(true, Math.max(20, playerS - 60), playerS + 700);
   }
 
-  /** Moves traffic, recycles what falls behind, and resolves contact with the player. */
-  update(dt, player) {
+  /** Moves traffic, recycles what falls behind, and resolves contact with the player and the rivals. */
+  update(dt, player, rivals = []) {
     const { track } = this;
     const ps = player.s;
+    const racers = [player, ...rivals];
     const keep = (c) => (c.oncoming ? c.s > ps - 70 && c.s > 12 : c.s > ps - 60 && c.s < track.length - 20);
     this.cars = this.cars.filter(keep);
 
     let same = 0;
     for (const c of this.cars) if (!c.oncoming) same++;
     const ahead = ps + 430;
-    if (same < this.near && ahead < track.finishS - 120) this.#spawn(false, ahead, Math.min(ps + 780, track.finishS - 60));
+    if (same < this.near && ahead < track.finishS - 120) this.#spawn(false, ahead, Math.min(ps + 780, track.finishS - 60), rivals);
     if (this.cars.length - same < this.far && ps + 450 < track.length - 30) this.#spawn(true, ps + 450, Math.min(ps + 800, track.length - 25));
 
     for (const c of this.cars) {
@@ -279,10 +281,13 @@ export class Traffic {
         const gap = (c.oncoming ? c.s - o.s : o.s - c.s) - (c.type.length + o.type.length) / 2;
         if (gap > 0 && gap < 12) limit = Math.min(limit, o.speed * (gap / 12));
       }
-      // Brake for a slow or stopped player instead of shunting them along.
-      if (!c.oncoming && Math.abs(player.lat - c.lat) < 2.1) {
-        const gap = ps - c.s - TUNING.halfLength - c.type.length / 2;
-        if (gap > -1 && gap < 16) limit = Math.min(limit, Math.max(0, player.vf) * Math.max(0, gap / 16));
+      // Brake for a slow or stopped racer instead of shunting them along.
+      if (!c.oncoming) {
+        for (const p of racers) {
+          if (Math.abs(p.lat - c.lat) > 2.1) continue;
+          const gap = p.s - c.s - TUNING.halfLength - c.type.length / 2;
+          if (gap > -1 && gap < 16) limit = Math.min(limit, Math.max(0, p.vf) * Math.max(0, gap / 16));
+        }
       }
       if (c.hit > 0) {
         c.hit -= dt;
@@ -300,10 +305,14 @@ export class Traffic {
         c.speed += (limit - c.speed) * Math.min(1, dt * (limit < c.speed ? 3.2 : 1.4));
         let want = c.home;
         // A motorcyclist looks in the mirror and moves over in good time.
-        if (c.type.nimble && !c.oncoming && c.s - ps > -3 && c.s - ps < 20 + player.speed && Math.abs(player.lat - c.lat) < 2.6) {
-          const room = track.half - 0.7;
-          want = player.lat + (c.lat < player.lat ? -2.9 : 2.9);
-          if (Math.abs(want) > room) want = player.lat - Math.sign(want) * 2.9;
+        if (c.type.nimble && !c.oncoming) {
+          for (const p of racers) {
+            if (c.s - p.s < -3 || c.s - p.s > 20 + p.speed || Math.abs(p.lat - c.lat) > 2.6) continue;
+            const room = track.half - 0.7;
+            want = p.lat + (c.lat < p.lat ? -2.9 : 2.9);
+            if (Math.abs(want) > room) want = p.lat - Math.sign(want) * 2.9;
+            break;
+          }
         }
         const step = clampAbs((want - c.lat) * Math.min(1, dt * (want === c.home ? 0.7 : 3)), dt * 5);
         c.lat += step;
@@ -313,11 +322,12 @@ export class Traffic {
       // Badly hit: it rolls to a halt with its hazard lamps going.
       if (c.wreck > 0.5) c.cruise = 0;
       c.s += (c.oncoming ? -c.speed : c.speed) * dt;
-      if (!c.oncoming) this.#contact(c, player);
+      if (!c.oncoming) for (const p of racers) this.#contact(c, p, p === player);
     }
   }
 
-  #contact(c, p) {
+  /** own: it is the player, who is rewarded for close passes. */
+  #contact(c, p, own) {
     const T = TUNING;
     const ds = c.s - p.s;
     if (Math.abs(ds) > 14) return;
@@ -331,7 +341,7 @@ export class Traffic {
     const ol = pw + c.type.width / 2 - Math.abs(dl);
 
     // Close pass at speed: reward it once.
-    if (!c.passed && ds < -c.type.length / 2 - 1) {
+    if (own && !c.passed && ds < -c.type.length / 2 - 1) {
       c.passed = true;
       const gap = Math.abs(dl) - T.halfWidth - c.type.width / 2;
       if (c.hit <= 0 && gap < 1.15 && p.speed - c.speed > 14) {
@@ -391,7 +401,7 @@ export class Traffic {
       this.#dent(c, clampAbs(dl * 0.5, c.type.width * 0.4), -front * c.type.length * 0.5, impact);
     }
     c.hit = Math.max(c.hit, 1.6);
-    c.passed = true;
+    if (own) c.passed = true;
     if (impact > 0.8) p.events.push({ type: 'car', impact, side: Math.sign(dl) || 1, at });
   }
 
@@ -427,7 +437,7 @@ export class Traffic {
       const at = c.oncoming ? s * (track.O.length / track.P.length) : s;
       path.at(Math.min(path.length - 1, Math.max(0, at)), c.lat, pose);
       dummy.position.set(pose.x, pose.y + 0.03, pose.z);
-      Object.assign(c.at, { x: pose.x, z: pose.z, heading: pose.heading + c.yaw });
+      Object.assign(c.at, { x: pose.x, y: pose.y, z: pose.z, heading: pose.heading + c.yaw });
       dummy.rotation.set(0, pose.heading + c.yaw + (c.oncoming ? Math.PI : 0), 0);
       dummy.rotateX((c.oncoming ? 1 : -1) * Math.atan(pose.slope));
       if (c.lean) dummy.rotateZ(c.lean);

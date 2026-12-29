@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { WHEEL } from '../vehicle/carModel.js';
 import { Splash } from './splash.js';
 
-const MAX_P = 260;
+const MAX_P = 420;
 const MAX_SKID = 900;
 
 /** One pooled particle system. Smoke is blended, sparks are additive, both in a single draw call. */
@@ -243,17 +243,7 @@ export class Effects {
     });
     // On a wet road the tyres throw up spray instead of smoke.
     const soaked = Math.max(0, (this.wet - 0.45) / 0.55);
-    this.mist = (this.mist || 0) + soaked * Math.min(1, phys.speed / 45) * 46 * dt;
-    while (this.mist > 1) {
-      this.mist -= 1;
-      const lx = (Math.random() < 0.5 ? 1 : -1) * WHEEL.track;
-      this.particles.emit({
-        x: x + cos * lx + sin * -1.7, y: y + 0.12, z: z - sin * lx + cos * -1.7,
-        vx: phys.vx * 0.45 + (Math.random() - 0.5) * 2.4, vy: 1.3 + Math.random() * 1.5, vz: phys.vz * 0.45 + (Math.random() - 0.5) * 2.4,
-        g: -3, drag: 1.6, floor: y, life: 0.35 + Math.random() * 0.4, s0: 0.35, s1: 1.9,
-        r: this.smokeTint[0] * 1.2, gr: this.smokeTint[1] * 1.25, b: this.smokeTint[2] * 1.35, alpha: 0.2, cover: 1,
-      });
-    }
+    this.spray(dt, state, phys, this, 46);
     const rate = (phys.drifting ? 26 + slide * 60 : launch * 50) * (1 - soaked * 0.75);
     this.acc += rate * dt;
     while (this.acc > 1) {
@@ -277,6 +267,24 @@ export class Effects {
     this.glow.visible = on;
     this.glow.material.opacity = this.power * (0.5 + Math.random() * 0.25);
     this.glow.scale.setScalar(1.8 + Math.random() * 0.4);
+  }
+
+  /** Water flung up by the rear wheels of any racing car. own: whatever remembers how much is still to come. */
+  spray(dt, { heading, x, y, z }, phys, own, rate) {
+    const soaked = Math.max(0, (this.wet - 0.45) / 0.55);
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    own.mist = (own.mist || 0) + soaked * Math.min(1, phys.speed / 45) * rate * dt;
+    while (own.mist > 1) {
+      own.mist -= 1;
+      const lx = (Math.random() < 0.5 ? 1 : -1) * WHEEL.track;
+      this.particles.emit({
+        x: x + cos * lx + sin * -1.7, y: y + 0.12, z: z - sin * lx + cos * -1.7,
+        vx: phys.vx * 0.45 + (Math.random() - 0.5) * 2.4, vy: 1.3 + Math.random() * 1.5, vz: phys.vz * 0.45 + (Math.random() - 0.5) * 2.4,
+        g: -3, drag: 1.6, floor: y, life: 0.35 + Math.random() * 0.4, s0: 0.35, s1: 1.9,
+        r: this.smokeTint[0] * 1.2, gr: this.smokeTint[1] * 1.25, b: this.smokeTint[2] * 1.35, alpha: 0.2, cover: 1,
+      });
+    }
   }
 
   clear() {
