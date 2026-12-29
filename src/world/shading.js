@@ -277,6 +277,14 @@ const SURFACE = {
       glowing = mix( glowing, 0.55, min( curtain, 1.0 ) );
       roomDay = room * uCity * 0.42 * pane;
       roomLit = mix( vec3( 1.0 ), room * ( 0.4 + 1.9 * glowing ) * mix( 1.6, 1.0, reach ), pane );
+      #ifdef USE_COLOR
+      // Strongly coloured glass: the room behind takes its hue, and the film itself throws some of it back.
+      float peak = max( vColor.r, max( vColor.g, vColor.b ) );
+      float film = smoothstep( 0.45, 0.85, 1.0 - min( vColor.r, min( vColor.g, vColor.b ) ) / max( peak, 1e-3 ) );
+      vec3 hue = mix( vec3( 1.0 ), vColor.rgb / max( peak, 1e-3 ), 0.88 );
+      roomDay = mix( roomDay, ( roomDay * 0.6 + uCity * 0.12 * pane ) * hue, film );
+      roomLit *= mix( vec3( 1.0 ), 0.35 + 0.65 * hue, film * pane );
+      #endif
       diffuseColor.rgb *= 1.0 - 0.75 * pane;
     }
     #endif

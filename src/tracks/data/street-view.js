@@ -3,7 +3,12 @@
 //
 // Heights come from the angle of the roof line at a known camera position and the distance to the mapped footprint, so they are
 // good to a storey or two. The key is the first corner of the footprint in tenths of a metre, which survives a rebuild of the map.
-// Value: [storeys of 3.5 m, style index as in kit.js, tint, { top: [storeys, style, tint, size] for a tower on a podium, shop, net }].
+// Value: [storeys of 3.5 m, style index as in kit.js, tint, options]. Options:
+//   top    [storeys, style, tint, size] for a tower on a podium
+//   on     [[x, z, width, depth, degrees, storeys, style, tint, options], ...] for towers that fill only part of the plot, placed where
+//          two camera positions agree; their own options may give `base`, the storey they start on
+//   wide   [metres, style, tint] for walls longer than that
+//   crown  colour of battlements, circuit colour of the lines on the glass, roof colour, shop, net
 export const SEEN = {
   '-35738,-2270': [19, 2, '#f3d3ab'],
   '1424,1345': [13, 1, '#e8bfae'],
@@ -92,6 +97,81 @@ export const SEEN = {
   '-14165,-55': [7, 6, '#f7f6f2'],
   '353,-3362': [8, 6, '#f7f6f2'],
   '-12510,-6038': [7, 6, '#f7f6f2'],
+
+  // Beside the start: Synthesis Business Park, white ends and green glass along the long sides.
+  '692,-23531': [15, 8, '#f7f6f2', { wide: [30, 4, '#a9cdbd'], shop: false }],
+  '237,-23397': [10, 8, '#f7f6f2', { shop: false }],
+  '-1862,-17041': [0, 0, ''], // only the park's trees
+  // Flats still going up opposite the ribbon office, bare concrete.
+  '2534,-11465': [5, 6, '#b9b3a6', { shop: false }],
+  '2482,-11284': [6, 6, '#aea89c', { shop: false }],
+  '1880,-11258': [5, 6, '#b3aea4', { shop: false }],
+  '1808,-11121': [5, 6, '#b3aea4', { shop: false }],
+  '1777,-11536': [8, 7, '#eadccf'],
+  '2404,-9375': [3, 1, '#c9a58c', { shop: false, on: [[274, -919, 22, 22, 80, 9, 3, '#3d6fcf', { circuit: '#eef3f4' }]] }], // blue glass with white circuit lines, missing from the map
+  '1049,-5183': [3, 6, '#efe6d8'],
+  '1141,-5449': [4, 7, '#ead9c4'],
+  '573,-5298': [7, 6, '#f7f6f2'],
+  '648,-4977': [5, 6, '#f7f6f2'],
+  '-1403,505': [6, 1, '#d08d78', { shop: false }], // the brick-red and beige houses of CB Block behind the green mound
+  '-1569,495': [6, 1, '#d08d78', { shop: false }],
+  '-1878,587': [6, 6, '#e3d2b2', { shop: false }],
+  '-2303,-1915': [5, 6, '#f7f6f2', { shop: false }],
+  '-2550,-1960': [5, 6, '#f7f6f2', { shop: false }],
+  '236,-2074': [1, 1, '#d9b79a', { shop: false }],
+  '1026,-1024': [3, 6, '#f7f6f2', { shop: false }],
+  // Action Area I.
+  '-8587,-919': [5, 6, '#d8c3a5', { shop: false }],
+  '-8945,-711': [19, 6, '#e4dccd'],
+  // The Lemon Tree hotel and the two cream towers that share its plot.
+  '-10252,-3074': [0, 0, '', { on: [[-1080, -278, 18, 32, 0, 16, 8, '#f7f6f2'], [-1028, -277, 40, 22, 0, 23, 7, '#f3ead6'], [-990, -324, 36, 22, 0, 25, 7, '#f3ead6']] }],
+  '-11266,-3882': [0, 0, '', { on: [[-1168, -333, 42, 34, 0, 13, 2, '#fbeedb']] }], // Pride Plaza
+  '-12287,-1495': [3, 8, '#f7f6f2', { shop: false }],
+  '-12511,-3931': [9, 6, '#edc6a4'],
+  '-14551,-1074': [5, 6, '#dcdcd6', { shop: false }],
+  '-17073,-5072': [6, 6, '#f7f6f2'],
+  '-14280,-4744': [5, 8, '#eadcd2', { shop: false }], // City Centre 2
+  // Nazrul Tirtha and the housing before it.
+  '-20189,-4964': [10, 6, '#f7f6f2'],
+  '-21776,-3901': [5, 6, '#f7f6f2'],
+  '-21250,-3890': [5, 6, '#f7f6f2'],
+  '-21354,-4165': [5, 6, '#f7f6f2'],
+  '-21337,-4384': [5, 6, '#f7f6f2'],
+  '-21500,-3878': [5, 6, '#f7f6f2'],
+  '-23329,-4263': [7, 4, '#ffffff', { shop: false, on: [[-2256, -415, 34, 26, -7, 18, 4, '#cfe3dc', { base: 7 }]] }], // white decks with a curved glass tower
+  '-25185,-4486': [4, 6, '#dfe0d8', { shop: false }],
+  // Mahishbathan.
+  '-26688,-3261': [5, 1, '#f3c3a4', { shop: false }],
+  '-26840,-3329': [5, 7, '#eea56c', { shop: false }],
+  '-26888,-3586': [5, 6, '#f3dcc8'],
+  '-26915,-3388': [4, 7, '#eea56c'],
+  '-26991,-3138': [5, 7, '#f3e7c9', { shop: true }],
+  '-27139,-3118': [4, 7, '#f1ead9', { shop: true }],
+  '-27121,-2294': [4, 6, '#e7e6d4', { on: [[-2688, -230, 22, 14, 0, 6, 1, '#e6a99b'], [-2660, -227, 14, 13, 0, 5, 3, '#d2404c']] }], // with the pink flats and the red bank next to it
+  '-27648,-3247': [6, 6, '#f7f6f2'],
+  '-27738,-3265': [3, 6, '#b9a491', { shop: false }],
+  '-27896,-3243': [3, 1, '#b58f7a', { shop: false }],
+  '-27944,-3127': [3, 1, '#b58f7a', { shop: false }],
+  '-27992,-2976': [2, 7, '#e7a24c'],
+  // Technopolis and AN Block.
+  '-30703,-2228': [6, 3, '#2f62cf', { shop: false, crown: '#f7f6f2' }], // King's Crown
+  '-31682,-1365': [3, 6, '#e9eef2', { shop: true }],
+  '-32229,-3087': [3, 6, '#efe7da'],
+  '-32314,-3113': [5, 6, '#efe7da'],
+  '-32593,-3044': [5, 6, '#f4f2ea'],
+  '-36016,-3076': [3, 7, '#e4dfcb', { shop: false }],
+  '-36115,-3183': [4, 6, '#dfe0cc', { shop: false }],
+  '-36241,-3250': [2, 6, '#a9aba6', { shop: false }],
+  '-36401,-3318': [3, 7, '#e9e4d2', { shop: false }],
+  '-36535,-2180': [0, 0, '', { on: [[-3672, -192, 30, 30, 25, 17, 5, '#f2cc55']] }], // the gold glass tower behind Webel
+  '-36629,-2733': [5, 6, '#e6ebec', { shop: false, roof: '#4f8f74' }], // Webel Bhavan
+  '-36685,-3398': [3, 6, '#ece6d6', { shop: false }],
+  '-37171,-3903': [5, 6, '#f0eee4', { shop: false }],
+  '-37267,-3799': [5, 6, '#f0f1ee', { shop: false }],
+  '-37366,-4222': [6, 6, '#f0eee4', { shop: false }],
+  '-37444,-2977': [3, 6, '#d3d4cf', { shop: false, roof: '#b9bdbd' }], // Schneider Electric's works
+  '-37498,-3921': [5, 7, '#f1ecdb', { shop: false }],
+  '-37506,-2958': [3, 6, '#dfe2df', { shop: false, roof: '#b9bdbd' }],
 };
 
 /** Buildings that stand there but are missing from the map: [s, metres right of the player's line, length, depth, storeys, style, tint, options]. */

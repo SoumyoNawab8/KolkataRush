@@ -54,9 +54,10 @@ button {
 }
 :focus-visible, .padded button:focus { outline: 3px solid var(--taxi); outline-offset: 3px; }
 
-/* Blue edge glow while nitro burns; costs nothing on phones that skip the blur pass. */
+/* Blue edge glow while nitro burns; costs nothing on phones that skip the blur pass. It keeps a layer of its own: merged
+   back into the page when its fade ends, it would be painted afresh and hold up the race for up to half a second. */
 #rushEdge {
-  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; will-change: opacity;
   background: radial-gradient(ellipse at 50% 46%, transparent 52%, rgba(40, 120, 255, .42) 100%);
 }
 

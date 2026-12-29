@@ -872,13 +872,20 @@ export class CityKit {
 
     const queue = [...list];
     for (const b of queue) {
-      if (!b[1]) continue;
       const look = b.look ?? {};
       const s = b.s ?? track.sOf(b[0]);
+      for (const [x, z, w, d, deg, n, st, tint, more] of look.on ?? []) {
+        const [cx, cz] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+        const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x + (cx * u * w - cz * v * d) / 2, z + (cz * u * w + cx * v * d) / 2]);
+        const t = [b[0], n, st, q[0][0] * 10, q[0][1] * 10];
+        for (let k = 1; k < 4; k++) t.push((q[k][0] - q[k - 1][0]) * 10, (q[k][1] - q[k - 1][1]) * 10);
+        queue.push(Object.assign(t, { s, alone: true, base: more?.base ?? 0, look: { shop: false, ...more, tint } }));
+      }
+      if (!b[1]) continue;
       let pts = [new THREE.Vector2(b[3] / 10, b[4] / 10)];
       for (let k = 5; k < b.length; k += 2) pts.push(new THREE.Vector2(pts.at(-1).x + b[k] / 10, pts.at(-1).y + b[k + 1] / 10));
       const c = pts.reduce((q, p) => q.add(p), new THREE.Vector2()).divideScalar(pts.length);
-      if (!b.base && this.isBlocked(c.x, c.y, 2)) continue;
+      if (!b.base && !b.alone && this.isBlocked(c.x, c.y, 2)) continue;
       const area = Math.abs(THREE.ShapeUtils.area(pts));
       const key = Math.floor(s / 260);
       const glassy = b[2] >= 3 && b[2] <= 5;
@@ -912,10 +919,15 @@ export class CityKit {
         e.faces = e.nx * (p.x - a.x) + e.nz * (p.z - a.y) > -8; // can be seen from the road
         return e;
       });
+      const [wideFrom, wideStyle, wideTint] = look.wide ?? [Infinity];
+      const plain = tone.clone();
       const walls = (name, y0, y1, va, vb, only = null) => {
-        const g = bucket(key, name);
         for (const e of edges) {
           if (only !== null && e.faces !== only) continue;
+          const wide = e.l > wideFrom;
+          const g = bucket(key, wide ? STYLES[wideStyle] : name);
+          tone.copy(plain);
+          if (wide) tone.set(wideTint);
           const o = g.pos.length / 3;
           const { a, l, tx, tz } = e;
           g.pos.push(a.x, y0, a.y, a.x + tx * l, y0, a.y + tz * l, a.x + tx * l, y1, a.y + tz * l, a.x, y1, a.y);
@@ -943,6 +955,33 @@ export class CityKit {
       // Relief. Everything within sight of the road gets a parapet and slab edges; balconies and clutter only up close.
       const crown = top + (glassy ? 1.5 : 0.95);
       const trim = bucket(key, 'trim');
+      if (look.crown) {
+        const c = new THREE.Color(look.crown);
+        for (const e of edges) {
+          bump(trim, e, -0.3, e.l + 0.3, top - 1.5, top + 1.7, 0.3, c, -0.2);
+          const n = Math.max(1, Math.round(e.l / 1.5));
+          for (let k = 0; k < n; k++) bump(trim, e, ((k + 0.2) * e.l) / n, ((k + 0.8) * e.l) / n, top + 1.7, top + 2.6, 0.3, c, -0.1);
+        }
+      }
+      if (look.circuit) {
+        // Bands that run up the glass, step sideways at 45 degrees and carry on, like tracks on a circuit board.
+        const c = new THREE.Color(look.circuit);
+        const at = (e, u, y) => [e.a.x + e.tx * u + e.nx * 0.12, y, e.a.y + e.tz * u + e.nz * 0.12];
+        for (const e of edges) {
+          for (const [u, y0, bend, side] of [[0.1, 0.5, 0.3, 0.2], [0.22, 0.05, 0.42, 0.16], [0.4, 0.05, 0.6, -0.14], [0.5, 0.1, 0.36, 0.2], [0.64, 0.05, 0.62, 0.22], [0.78, 0.05, 0.3, 0.14], [0.9, 0.05, 0.55, -0.24]]) {
+            const x = u * e.l;
+            const step = side * e.l;
+            const p1 = base + bend * h;
+            const path = [[x, base + y0 * h], [x, p1], [x + step, p1 + Math.abs(step)], [x + step, top]];
+            for (let k = 1; k < 4; k++) {
+              const [[ua, ya], [ub, yb]] = [path[k - 1], path[k]];
+              if (yb <= ya || yb > top + 0.1) continue;
+              const half = ua === ub ? 0.24 : 0.34;
+              quad(trim, [...at(e, ub + half, yb), ...at(e, ua + half, ya), ...at(e, ua - half, ya), ...at(e, ub - half, yb)].slice(), [e.nx, 0, e.nz], c, [0, 0, 0, 1, 1, 1, 1, 0]);
+            }
+          }
+        }
+      }
       if (away < 210) {
         for (const e of edges) {
           bump(trim, e, -0.14, e.l + 0.14, top - (glassy ? 0.3 : 0.12), crown, 0.14, pale, -0.2, false);
@@ -1000,11 +1039,12 @@ export class CityKit {
 
       const roof = bucket(key, 'roof');
       const o = roof.pos.length / 3;
+      const deck = look.roof ? new THREE.Color(look.roof) : roofTone;
       for (const q of pts) {
         roof.pos.push(q.x, top, q.y);
         roof.nor.push(0, 1, 0);
         roof.uv.push(0, 0);
-        roof.col.push(roofTone.r, roofTone.g, roofTone.b);
+        roof.col.push(deck.r, deck.g, deck.b);
       }
       for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts, [])) roof.idx.push(o + i, o + k, o + j);
       const r = Math.sqrt(area / Math.PI);
