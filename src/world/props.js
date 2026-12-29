@@ -1,0 +1,66 @@
+// Small props built in code: loose things that a car can knock about, and the metro's portal frame.
+
+import * as THREE from 'three';
+import { GeoBuilder } from './geometry.js';
+
+const BLUE = '#1f62b8';
+const WHITE = '#eef1f2';
+
+/** Returns { name: parts } for InstanceBatcher.define. */
+export function looseProps(mat, half) {
+  const part = (b, material = mat.paint) => [{ geometry: b.build(), material }];
+
+  const cone = new GeoBuilder();
+  cone.box(0.42, 0.05, 0.42, '#1c1d1f', 0, 0.025, 0);
+  cone.cyl(0.045, 0.17, 0.72, '#ff5a14', 0, 0.4, 0, 14);
+  cone.cyl(0.092, 0.118, 0.15, '#f4f4f0', 0, 0.44, 0, 14);
+  cone.cyl(0.062, 0.078, 0.09, '#f4f4f0', 0, 0.63, 0, 14);
+
+  const bollard = new GeoBuilder();
+  bollard.cyl(0.06, 0.06, 0.95, '#f0501c', 0, 0.48, 0, 10);
+  bollard.cyl(0.11, 0.13, 0.06, '#d8430f', 0, 0.03, 0, 10);
+  for (const y of [0.62, 0.78]) bollard.cyl(0.064, 0.064, 0.07, '#f7f7f2', 0, y, 0, 10);
+
+  const drum = new GeoBuilder();
+  drum.cyl(0.29, 0.29, 0.92, '#1c52b0', 0, 0.46, 0, 18);
+  for (const y of [0.05, 0.32, 0.62, 0.89]) drum.cyl(0.31, 0.31, 0.05, '#174694', 0, y, 0, 18);
+  drum.cyl(0.296, 0.296, 0.14, '#eef1f2', 0, 0.47, 0, 18);
+
+  // Blue tubular barrier with a white board, as the metro builders put out.
+  const hoarding = new GeoBuilder();
+  for (const x of [-1.2, 1.2]) {
+    hoarding.bar([x, 0.04, 0], [x, 1.2, 0], 0.03, '#1b6fc2', 6);
+    hoarding.bar([x, 0.04, -0.3], [x, 0.04, 0.3], 0.028, '#1b6fc2', 6);
+  }
+  hoarding.bar([-1.2, 1.2, 0], [1.2, 1.2, 0], 0.03, '#1b6fc2', 6);
+  hoarding.box(2.36, 0.72, 0.03, '#2a83d6', 0, 0.74, 0);
+  hoarding.box(1.0, 0.44, 0.045, '#f3f5f6', 0, 0.76, 0);
+  hoarding.box(0.8, 0.06, 0.05, '#c23428', 0, 0.86, 0);
+  for (const y of [0.76, 0.67]) hoarding.box(0.8, 0.04, 0.05, '#36588f', 0, y, 0);
+  for (let i = 0; i < 7; i++) hoarding.bar([-1.05 + i * 0.35, 0.18, 0], [-1.05 + i * 0.35, 0.4, 0], 0.014, '#1b6fc2', 4);
+
+  const planter = new GeoBuilder();
+  planter.box(1.5, 0.52, 0.6, '#2c5a43', 0, 0.28, 0);
+  planter.box(1.56, 0.07, 0.66, '#23483a', 0, 0.55, 0);
+  const g = new THREE.IcosahedronGeometry(0.34, 1);
+  for (const [x, y, z, s, c] of [[-0.45, 0.8, 0, 1, '#3d6b2c'], [0, 0.92, 0.05, 1.15, '#4a7a33'], [0.46, 0.8, -0.03, 1, '#36602a'], [0.2, 1.08, -0.08, 0.7, '#5b8a3a']]) planter.put(g, c, x, y, z, 0.4, x * 3, 0, s, s * 0.9, s);
+
+  // Straddles one carriageway. Origin at the soffit of the viaduct, on the centre line of the road.
+  const portal = new GeoBuilder();
+  const X = half + 1.75;
+  const conc = '#b8b1a3';
+  portal.box(X * 2 + 2.4, 1.5, 2.4, conc, 0, -0.85, 0);
+  for (const e of [-1, 1]) {
+    portal.add(new THREE.CylinderGeometry(1.02, 1.02, 15, 24).translate(e * X, -9, 0), conc);
+    portal.add(new THREE.CylinderGeometry(1.42, 1.42, 1.9, 24).translate(e * X, -7.5 - 0.15, 0), '#a89f94');
+    // Rounded haunch where the beam meets the column.
+    for (let i = 0; i < 9; i++) {
+      // Flat facets along a quarter circle, each a slab tangent to it.
+      const a = ((i + 0.5) / 9) * (Math.PI / 2);
+      const r = 2.2;
+      portal.box(0.42, 0.5, 2.2, conc, e * (X - 0.95 - r + r * Math.sin(a) + 0.16 * Math.sin(a)), -1.6 - r + r * Math.cos(a) + 0.2 * Math.cos(a), 0, 0, 0, e * -a);
+    }
+  }
+
+  return { cone: part(cone), bollard: part(bollard), drum: part(drum), hoarding: part(hoarding), planter: part(planter), portal: part(portal) };
+}

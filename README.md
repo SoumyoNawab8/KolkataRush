@@ -1,0 +1,213 @@
+# Kolkata Rush
+
+A 3D street racer for the browser. Map 1 follows the real road for 5.5 km: from Eco Park Gate 1 down
+Biswa Bangla Sarani, under Biswa Bangla Gate, past Nazrul Tirtha and over the bridge into Sector V, to Technopolis.
+
+The road line, carriageways, side roads, water, metro viaduct and building footprints come from OpenStreetMap.
+Models and the sky are built by Blender scripts in `tools/blender`; textures are painted in code. All of it is
+packed into JavaScript, so the game makes no network requests.
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the
+Open Database License (ODbL). Google Street View was used only as something to look at; none of its images or data
+are in the project. About ninety buildings that can be recognised from the road have the height, colour and kind of
+front seen there (`src/tracks/data/street-view.js`); heights were worked out from the angle of the roof line, so they
+are good to a storey or two. Their windows are still drawn from nine general patterns, not copied one by one, and the
+buildings behind them, shop signs, adverts and single trees are typical of the area. OpenStreetMap lists no traffic
+lights here, so signals are placed at the mapped junctions.
+
+## Play
+
+**Online:** https://soumyojyoti-cbnits.github.io/KolkataRush/
+
+**Offline:** `npm install`, then `npm run build`, writes `dist/KolkataRush.html`. It is the whole game in one file; double-click it.
+
+**From source** (needs Node 18 or later, nothing to install):
+
+```
+npm start
+```
+
+Then open http://localhost:5173. The terminal also prints an address for phones on the same Wi-Fi.
+Opening `index.html` directly does not work, because browsers block ES modules on `file://`.
+
+## Controls
+
+| Action | Keyboard | Touch |
+| --- | --- | --- |
+| Steer | A / D or left / right | Arrow buttons, bottom left |
+| Gas, brake and reverse | W / S or up / down | Gas, Brake |
+| Drift (handbrake) | Space | Drift |
+| Nitro | Shift | Nitro (also holds the gas) |
+| Camera: chase, cockpit, hood, bumper | C | Camera button |
+| Lights on or off | L | Automatic |
+| Indicators left, right | Q, E (also by themselves in a long turn) | Automatic |
+| Horn | H | |
+| Next weather | T | From the menu |
+| Pause, restart, mute | P or Esc, R, M | Pause and sound buttons |
+
+**Controller:** plug one in and press any button; the game does nothing with controllers until then, and pauses if it is
+unplugged during a race. Left stick steers, RT and LT are gas and brake, A nitro, B or RB drift, X lights, Y camera, LB horn,
+D-pad indicators, Menu pause. PlayStation pads use the buttons in the same places. The stick or D-pad and A work the menus,
+and pads that can rumble do so on hits and potholes.
+
+Nitro refills slowly by itself, faster while drifting, and by a chunk for each near miss.
+The best time and splits are kept in the browser's `localStorage`.
+
+## Weather
+
+*Clear sky*, *Cloudy*, *Fog*, *Rain*, *Kalboishakhi* (a dust front, then a thunderstorm with gusts that push the car) and
+*Northern lights* (always at night). *Changing* moves from one to the next during the race. Wet roads have less grip.
+With *Changing*, the order is shuffled for every race and the opening is always dry, by day or night. Looks and the order of changes are in `src/world/weather.js`.
+
+## Crowds and road
+
+About 1,100 people stand at the start, the checkpoints, Biswa Bangla Gate, the finish, the tea stalls and in small groups between
+(`src/world/crowd.js`). They clap, wave, jump, film and hold placards as the car comes near, and what they call in Bengali
+appears over their heads. The clapping is made in code; the voices are recordings, packed into `src/core/cheer.data.js`:
+13 Bengali voices from [Sarvam AI](https://www.sarvam.ai) (Bulbul), each saying all 12 cheers.
+
+To record them again, for example after changing the phrases, you need a Sarvam API key of your own:
+
+```
+node tools/record_crowd.mjs
+```
+
+It asks for the key (hidden, and not saved), has every voice say each line of `src/core/cheer.phrases.js`, packs the
+clips and builds the game again. Only those lines are sent. That is about 1,600 letters, some 5 rupees at the December 2026
+price; clips already in `tools/voices` are kept, so delete those you want anew. These are computer voices modelled on people. For real ones, put your own recordings in `tools/voices`, named
+`<line number from 0>-<name>.mp3` (or `.wav`, `.m4a`, `.ogg`), and run `node tools/record_crowd.mjs --pack`. With ffmpeg
+installed the clips are trimmed and evened out. `src/core/cheer.js` turns them into groups of three to six people shouting
+almost together, with a faint murmur behind them. A group calls at most once as the car goes by, some not at all, at least fifteen
+seconds pass between calls, and none is repeated until all twelve have been heard (`crowd()` in `src/core/audio.js`).
+
+The road has cracks, tar repairs, manholes, gutter grates, rubber marks and potholes that jolt the car (`src/world/roadWear.js`).
+In rain, water stands where the road's shader shows it; `puddle()` in `src/world/shading.js` works out the same places for the
+wheels. In the deeper ones they throw up sheets of spray and drops (`src/core/splash.js`), with a splash or a wash to hear, both
+made in code. So does a pothole full of water.
+
+## Damage
+
+Railings, cones, drums, hoardings, planters, barricades, lamp posts and signal poles break; the list with their weight and
+price is `KINDS` in `src/world/breakables.js`. Buildings, trees, viaduct piers and the concrete kerb walls do not.
+
+The car dents where it is struck, loses lamps, mirrors and the rear wing, cracks its windscreen, smokes, pulls to one side
+and loses power (`src/vehicle/damage.js`). Traffic dents too, and badly hit cars stop with their hazard lamps on.
+Restarting repairs everything. The finish sheet shows the damage and a repair bill in made-up rupees.
+
+## Cockpit
+
+Press C for the driver's seat (`src/vehicle/cockpit.js`). Live parts: steering wheel, rev counter, speedometer, gear, fuel,
+temperature, nitro, warning lamps, indicators, wipers, rain and cracks on the windscreen, mirrors, and a centre screen with
+the map, damage and weather.
+
+## Graphics
+
+Three kinds of light: *Hazy day* (the default, modelled on the winter haze in Street View), *Golden hour* and *Night*.
+
+*Auto* times frames for one to three seconds while loading, or when it is chosen in the menu, and picks a tier from that. A
+graphics chip that was idling needs that long to reach full speed.
+
+Every tier aims for sixty frames a second. When a machine falls behind, the game first gives up a little sharpness. High
+and Ultra then give up extras in four steps (`EASE` in `src/core/view.js`): reflections take turns instead of being redrawn
+in every frame, then see less far, then distant trees, people and shadows get simpler, down to Medium's reach. What stays is the
+tier's finer ambient occlusion, mist, motion blur, sky, planting and traffic. Medium has two such steps. In *Auto* a tier is dropped if that
+is not enough. Another tier needs other shaders, and building those takes a few seconds, so a machine that starts with everything
+trimmed builds them while loading. One that did not keeps its tier until the race is over and gives up sharpness instead.
+The table shows each tier with nothing given up.
+
+| Tier | Pixel ratio cap | Shadows | Mirror for road and water | Street in glass and paint | AO, volumetric mist, motion blur, bloom, grade | Scenery |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ultra | 2 | 4096, soft | Three-quarter size, 700 m | Live, 512 px | Most samples | Full, detailed trees and people further out |
+| High | 2 | 2048, soft | Half size, 420 m | Live, 256 px | Full | Full |
+| Medium | 1.25 | 1024, soft | Quarter size, 200 m | Live, 128 px | Fewer samples | 70% |
+| Low | 1 | Contact shadow only | No | Sky and a painted skyline | No (tone mapping only) | 42% |
+
+Full laps driven by the autopilot on a laptop with Intel Iris Xe graphics in a 958 x 842 window, where *Auto* picks High.
+High and Ultra had given up all four steps of extras here:
+
+| Tier | Light | View | Average | Slowest 5% of frames | Resolution |
+| --- | --- | --- | --- | --- | --- |
+| Low | Day, clear | Driver | 133 fps | over 11 ms | 100% |
+| Medium | Night, rain | Driver | 66 fps | over 23 ms | 60% |
+| High (Auto) | Night, changing | Driver | 67 fps | over 20 ms | 60-80% |
+| High | Day, kalboishakhi | Driver | 68 fps | over 20 ms | 60-80% |
+| High | Night, clear | Chase | 66 fps | over 23 ms | 60-92% |
+| Ultra | Night, rain | Driver | 68 fps | over 20 ms | 60-70% |
+| Ultra | Day, clear | Chase | 68 fps | over 22 ms | 72-96% |
+
+The same laptop at full screen (1920 x 1080), with *Auto*. *Auto* picks Medium for the Intel chip there and trims its far
+detail and edge smoothing.
+
+| Chip | Light and weather | View | Average | Slowest 5% of frames | What *Auto* did |
+| --- | --- | --- | --- | --- | --- |
+| Intel Iris Xe | Night, rain | Chase | 62 fps | over 23 ms | stayed on Medium |
+| Intel Iris Xe | Day, clear | Driver | 70 fps | over 22 ms | stayed on Medium |
+| NVIDIA RTX 3050 Laptop | Night, rain | Chase | 69 fps | over 27 ms | High, giving up extras as the chip got hot |
+| NVIDIA RTX 3050 Laptop | Day, clear | Driver | 62 fps | over 20 ms | Medium, still hot from the lap before |
+
+The Intel laps ran in a visible window, the NVIDIA ones in a hidden browser, which is slower. The NVIDIA chip reached 90 C and
+slowed itself down, so it could not show what it can do cool: Ultra chosen by hand gave 45 fps. No desktop graphics card has been tested. Browsers on such a laptop usually pick the Intel chip by themselves.
+
+Where each effect lives: weathering noise, wetness, leaf translucency and soft shadows in `src/world/shading.js`;
+the road mirror and the live cube map of the street in `src/core/reflection.js`, sampled by glass and paint in
+`src/world/shading.js`; painted building facades in `src/world/facades.js`, and their balconies, ledges and parapets in
+`footprints()` in `src/world/kit.js`; everything after the scene is drawn in `src/core/post.js`; dust, leaves and
+drizzle in `src/core/ambient.js`; street lamps, their pools of light and shadows in `src/world/lampLight.js`; trees at three
+levels of detail in `src/world/forest.js`; sky, sun and the look of each time of day (`TIMES`) in `src/world/sky.js`.
+
+## Code map
+
+```
+index.html, style.css     page, menu, HUD, touch pad
+src/main.js               game loop and race states
+src/core/                 track maths, input, audio, camera, effects, renderer and quality tiers
+src/vehicle/              car physics (TUNING at the top), car model, cockpit, damage, traffic
+src/world/                weather, breakable objects, textures, materials, shading, sky, Blender models, instancing, landmarks, and the CityKit
+src/tracks/               one file per map, with survey data in data/
+src/ui/                   screens, HUD, minimap
+vendor/three.js           Three.js r188, bundled locally
+tools/                    dev server, build script, crowd recorder, autopilot for testing
+tools/map/                turns an OpenStreetMap extract into a map file
+tools/blender/            builds the models and the sky
+```
+
+## Add a map
+
+1. Export the OpenStreetMap ways around the road as Overpass JSON. `tools/map/build_map.py` turns that into a file like
+   `src/tracks/data/new-town.js`. It is written for this corridor, so set the way ids and origin at the top of
+   the script for a new road.
+2. Copy `src/tracks/ecopark-technopolis.js`; change the data import, `id`, `name`, `checkpoints` and `landmarks`.
+3. In `build(kit)`, dress the route with the kit. New landmarks go in `src/world/landmarks.js`.
+4. Add it to `TRACKS` in `src/tracks/index.js`. The menu currently loads the first entry; choosing between maps
+   needs a selector in `src/ui/ui.js`.
+
+The road mesh, barriers, traffic, minimap and progress bar all follow from the track file.
+
+## Publish
+
+Every push to `main` builds the game and puts it on GitHub Pages (`.github/workflows/pages.yml`).
+
+## Rebuild
+
+Needed only after changing the source:
+
+```
+npm install
+npm run build
+```
+
+`npm run vendor` regenerates `vendor/three.js`. The models, sky, trees and people need Blender 5 (`blender` is its executable):
+
+```
+blender -b -P tools/blender/build_models.py
+blender -b -P tools/blender/build_sky.py
+blender -b -P tools/blender/build_foliage.py
+blender -b -P tools/blender/build_trees.py
+blender -b -P tools/blender/build_people.py
+```
+
+To test a route, open `http://localhost:5173/?debug` and run this in the console:
+
+```js
+(await import('/tools/autopilot.js')).attach(rush)
+```

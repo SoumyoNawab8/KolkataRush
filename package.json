@@ -1,0 +1,16 @@
+{
+  "name": "kolkata-rush",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser 3D street racer: Eco Park to Technopolis via Biswa Bangla Gate",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "vendor": "node tools/vendor.mjs",
+    "build": "node tools/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
+  }
+}

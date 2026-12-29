@@ -1,0 +1,852 @@
+// Kolkata Rush: boot sequence, race state machine and frame loop.
+
+import * as THREE from 'three';
+import { TRACKS } from './tracks/index.js';
+import { Track } from './core/track.js';
+import { View, QUALITY } from './core/view.js';
+import { Input, isTouch } from './core/input.js';
+import { Sound } from './core/audio.js';
+import { Effects } from './core/effects.js';
+import { Ambient } from './core/ambient.js';
+import { markMirrored, MIRROR } from './core/reflection.js';
+import { MAX_LAMPS } from './core/post.js';
+import { CAMERAS, ChaseCamera } from './core/chaseCamera.js';
+import { Atmosphere, TIMES } from './world/sky.js';
+import { CHANGING, WEATHERS, Weather } from './world/weather.js';
+import { shared } from './world/shading.js';
+import { World } from './world/world.js';
+import { LampLight } from './world/lampLight.js';
+import { createTextures, setAnisotropy } from './world/textures.js';
+import { loadFoliage } from './world/foliage.js';
+import { CarModel, PAINTS } from './vehicle/carModel.js';
+import { Cockpit } from './vehicle/cockpit.js';
+import { Damage } from './vehicle/damage.js';
+import { CarPhysics } from './vehicle/physics.js';
+import { Traffic } from './vehicle/traffic.js';
+import { UI } from './ui/ui.js';
+
+const STEP = 1 / 120; // physics tick
+const STORE = 'kolkata-rush';
+
+const store = {
+  data: { best: {}, settings: { time: 'day', weather: CHANGING, quality: 'auto', paint: 'taxi', muted: false, camera: 0 } },
+  load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(STORE));
+      if (d && !d.look && d.settings?.time === 'golden') d.settings.time = 'day'; // the old default light
+      if (d) this.data = { best: d.best || {}, settings: { ...this.data.settings, ...d.settings } };
+    } catch { /* storage blocked: play on with defaults */ }
+    const s = this.data.settings;
+    if (!TIMES[s.time]) s.time = 'day';
+    if (s.weather !== CHANGING && !WEATHERS[s.weather]) s.weather = CHANGING;
+    if (s.quality !== 'auto' && !QUALITY[s.quality]) s.quality = 'auto';
+    if (!PAINTS.some((p) => p.id === s.paint)) s.paint = PAINTS[0].id;
+  },
+  save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({ ...this.data, look: 2 }));
+    } catch { /* storage blocked: best times last for this visit only */ }
+  },
+};
+
+const breathe = () => new Promise((r) => setTimeout(r, 16));
+
+class Game {
+  async boot() {
+    store.load();
+    this.settings = store.data.settings;
+    this.ui = new UI();
+    this.touch = isTouch();
+    document.body.classList.toggle('touch', this.touch);
+    const step = async (text, f) => {
+      this.ui.loading_(text, f);
+      await breathe();
+    };
+
+    await step('Starting the engine', 0.05);
+    this.view = new View(document.getElementById('scene'), this.settings.quality === 'low');
+    const { renderer, scene } = this.view;
+    setAnisotropy(Math.min(this.touch ? 4 : 12, renderer.capabilities.getMaxAnisotropy()));
+
+    await step('Mixing paint and asphalt', 0.18);
+    this.textures = createTextures();
+    this.textures.foliage = await loadFoliage(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+
+    await step('Surveying Biswa Bangla Sarani', 0.4);
+    this.track = new Track(TRACKS[0]);
+
+    await step('Building New Town', 0.5);
+    this.world = new World(scene, this.track, this.textures);
+    this.world.kit.forest.bake(renderer);
+
+    await step('Warming up the traffic', 0.72);
+    this.air = new Atmosphere(renderer, scene);
+    this.weather = new Weather(this.air);
+    this.wind = { x: 0, z: 0 };
+    this.shelter = 1;
+    this.phys = new CarPhysics(this.track);
+    this.phys.holes = this.world.kit.potholes || [];
+    this.car = new CarModel(scene, this.textures, this.world.kit.mat);
+    this.cockpit = new Cockpit(this.car.body, document.getElementById('minimap'));
+    this.damage = new Damage();
+    this.signal = { side: 0, byHand: 0, held: 0, t: 0, on: false };
+    this.fx = new Effects(scene, this.textures, this.car);
+    this.ambient = new Ambient(scene);
+    this.traffic = new Traffic(scene, this.track, this.world.kit.mat);
+    this.cam = new ChaseCamera(this.view.camera);
+    this.cam.mode = this.settings.camera % CAMERAS.length;
+    this.sound = new Sound();
+    this.sound.muted = this.settings.muted;
+    this.lampLight = new LampLight(renderer, scene, this.world.kit);
+    this.lampLight.movers = [this.car.root, ...this.traffic.meshes, ...this.world.breakables.movers];
+    this.star = {};
+    this.shoutAt = new THREE.Vector3();
+    this.own = { length: 4.5, width: 1.86, y0: 0.22, y1: 1.12 };
+
+    markMirrored(scene, this.world.kit.mat, [this.ambient.points, this.ambient.rain, this.ambient.splash, this.fx.particles.points, this.fx.water.points]);
+    // The cabin is only ever seen from inside, never in the road.
+    this.cockpit.root.traverse((o) => o.layers.disable(MIRROR));
+
+    this.phys.assist = this.touch ? 1 : 0.55;
+    this.pose = {};
+    this.input = new Input(document.getElementById('pad'));
+    this.clock = 0;
+    this.acc = 0;
+    this.last = performance.now();
+
+    this.view.hidden = [this.car.root];
+    this.view.glass = this.cockpit.back;
+    this.view.onMirror = (on) => {
+      this.world.kit.forest.light(on);
+    };
+    this.view.onRear = () => {
+      if (!this.inside) return;
+      this.world.kit.forest.light(true);
+      this.cockpit.reflect(renderer, scene, this.car, [this.car.root]);
+      this.world.kit.forest.light(false);
+    };
+    this.view.onTier = (q) => {
+      this.applyQuality(q);
+      this.showTier();
+    };
+    this.view.onEase = (q) => {
+      const { shadow, shadowReach } = this.q;
+      this.q = q;
+      this.world.setReach(q);
+      if (q.shadow !== shadow || q.shadowReach !== shadowReach) this.air.setShadowSize(q.shadow, q.shadowReach);
+      this.cockpit.every = q.turns ? 1 : 3;
+    };
+    this.weather.onChange = (_, fresh) => this.relight(fresh);
+    this.weather.onStrike = (far) => this.sound.thunder(far);
+    this.view.setQuality(this.settings.quality);
+    this.applyTime();
+    this.car.setPaint(this.settings.paint);
+    this.bindUI();
+    this.toMenu();
+
+    await this.view.preparing;
+    await step('Rolling out the car', 0.86);
+    this.frame(1 / 60);
+    this.view.warm([this.ambient.points, this.ambient.rain, this.ambient.splash, this.fx.water.points, this.cockpit.root]);
+    await step('Tuning the picture to this machine', 0.94);
+    await this.view.measure();
+    this.showTier();
+    await this.rehearse();
+    await step('Ready', 1);
+    this.ui.loading.hidden = true;
+
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      location.reload();
+    });
+    const loop = (now) => {
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.1, (now - this.last) / 1000);
+      const real = (now - this.last) / 1000;
+      this.last = now;
+      if (dt <= 0 || this.view.preparing) return;
+      this.view.busy = this.state === 'race' || this.state === 'paused';
+      this.frame(dt);
+      if (!document.hidden) this.view.adapt(real);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  // ------------------------------------------------------------ settings
+
+  applyQuality(q) {
+    this.q = q;
+    this.world.setQuality(q);
+    this.car.setQuality(q);
+    const { renderer } = this.view;
+    const shadows = q.shadow > 0;
+    this.air.sun.castShadow = shadows;
+    if (shadows) this.air.setShadowSize(q.shadow, q.shadowReach);
+    this.air.setDetail(q.sky);
+    renderer.shadowMap.enabled = shadows;
+    this.lampLight.configure(q.street, this.view.camera);
+    this.traffic.setCount(...q.traffic);
+    this.ambient.setCount(q.particles);
+    this.cockpit.every = q.mirror.reach ? (q.mirror.every > 1 ? 2 : 3) : 6;
+    if (this.weather.now.key || this.weather.kind) {
+      this.setLamps();
+      this.relight(false);
+    }
+    this.view.scene.traverse((o) => {
+      if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true;
+    });
+  }
+
+  /** Time of day or weather was chosen in the menu. */
+  applyTime() {
+    this.lampsByHand = null;
+    this.weather.choose(this.settings.time, this.settings.weather);
+  }
+
+  /** Hands the current mix of light, fog and weather to everything that depends on it. fresh: it changed at once. */
+  relight(fresh) {
+    const { now, flash } = this.weather;
+    this.air.apply(now, flash);
+    // On Low the ambient light stands in for the streetlamps.
+    const dark = now.lightPower < 1 ? now.headlight : 0;
+    if (this.settings.time === 'night') this.air.hemi.intensity *= 1 + dark * (this.q.street.count ? 0.15 : 2);
+    this.world.setLook(now);
+    this.fx.setLook(now);
+    this.ambient.setLook(now);
+    this.view.setTime(now, fresh, flash);
+    this.setLamps();
+  }
+
+  /** Headlamps come on by themselves when it gets dark, unless the driver has decided otherwise. */
+  setLamps() {
+    const dark = this.weather.now.headlight;
+    const auto = dark > 0.3;
+    if (this.lampsByHand && this.lampsByHand.auto !== auto) this.lampsByHand = null;
+    const on = this.lampsByHand ? this.lampsByHand.on : auto;
+    if (this.lamps === on && this.lampsDark === dark && this.lampsQ === this.q) return;
+    this.lamps = on;
+    this.lampsDark = dark;
+    this.lampsQ = this.q;
+    this.car.setLights(on, dark);
+  }
+
+  toggleLamps() {
+    this.lampsByHand = { on: !this.lamps, auto: this.weather.now.headlight > 0.3 };
+    this.setLamps();
+    this.sound.click();
+  }
+
+  /** The driver works the stalk: the same side again switches it off. */
+  indicate(side) {
+    const g = this.signal;
+    g.byHand = g.byHand === side ? 0 : side;
+    g.side = g.byHand;
+    g.t = 0;
+  }
+
+  /** Indicators: worked by hand, or by themselves when the wheel is held to one side. */
+  blink(dt) {
+    const g = this.signal;
+    const { steer, speed } = this.phys;
+    const want = this.state === 'race' && this.countdown <= 0 && Math.abs(steer) > 0.45 && speed > 2 ? Math.sign(steer) : 0;
+    if (want && want === g.want) g.held += dt;
+    else g.held = 0;
+    g.want = want;
+    if (!g.byHand) {
+      if (g.held > 0.22) {
+        if (g.side !== want) g.t = 0;
+        g.side = want;
+        g.left = 0.9;
+      } else if (g.side && !want && (g.left -= dt) <= 0) g.side = 0;
+    }
+    g.t += dt;
+    const on = g.side !== 0 && g.t % 0.7 < 0.38;
+    if (on !== g.on && this.cam.inside && this.state === 'race') this.sound.tick(on);
+    g.on = on;
+  }
+
+  /** Runs the weather for one frame. */
+  blow(dt) {
+    const { weather: w, phys, view } = this;
+    w.pixel = (2 * Math.tan((view.camera.fov * Math.PI) / 360)) / view.drawHeight;
+    w.update(dt, this.state === 'race' && this.countdown <= 0, phys.heading);
+    // Nor'westers come from ahead and to the right on this road.
+    const v = w.gust * 13;
+    this.wind.x = v * 0.82;
+    this.wind.z = v * 0.57;
+    shared.uWind.value.set(this.wind.x, w.gust, this.wind.z);
+    this.shelter += (this.world.openSky(phys.s) - this.shelter) * Math.min(1, dt * 9);
+    shared.uWet.value = w.wet;
+    shared.uRain.value = w.now.rain * this.shelter;
+    const soaked = Math.max(0, w.wet - 0.35) / 0.65;
+    phys.grip = 1 - soaked * 0.2;
+    const across = this.wind.x * Math.cos(phys.heading) - this.wind.z * Math.sin(phys.heading);
+    phys.gust = across * Math.max(0, w.now.wind - 0.5) * 0.5;
+  }
+
+  bindUI() {
+    const { ui, settings } = this;
+    const save = () => store.save();
+    ui.setTrack(this.track);
+    ui.segment('optTime', [['day', 'Hazy day'], ['golden', 'Golden hour'], ['night', 'Night']], settings.time, (v) => {
+      settings.time = v;
+      if (v !== 'night' && settings.weather === 'aurora') this.pick('optWeather', (settings.weather = CHANGING));
+      this.applyTime();
+      this.tap();
+      save();
+    });
+    ui.segment('optWeather', [[CHANGING, 'Changing'], ...Object.entries(WEATHERS)], settings.weather, (v) => {
+      settings.weather = v;
+      if (v === 'aurora' && settings.time !== 'night') this.pick('optTime', (settings.time = 'night'));
+      this.applyTime();
+      this.tap();
+      save();
+    });
+    this.weather.onKind = (kind) => this.state === 'race' && ui.notify({ front: 'Kalboishakhi coming', storm: 'Kalboishakhi' }[kind] || WEATHERS[kind], 1800);
+    ui.segment('optQuality', [['auto', 'Auto'], ['ultra', 'Ultra'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], settings.quality, (v) => {
+      settings.quality = v;
+      this.view.setQuality(v);
+      this.showTier();
+      this.view.measure().then(() => this.showTier());
+      this.tap();
+      save();
+    });
+    ui.paints(settings.paint, (v) => {
+      settings.paint = v;
+      this.car.setPaint(v);
+      this.tap();
+      save();
+    });
+
+    const on = (id, fn) => (document.getElementById(id).onclick = (e) => {
+      e.currentTarget.blur();
+      fn();
+    });
+    on('btnRace', () => this.start(true));
+    on('btnAgain', () => this.start());
+    on('btnRestart', () => this.start());
+    on('btnResume', () => this.resume());
+    on('btnQuit', () => this.toMenu());
+    on('btnMenu', () => this.toMenu());
+    on('btnPause', () => this.pause());
+    on('btnCamera', () => this.switchCamera());
+    on('btnMute', () => this.toggleMute());
+    ui.btnMute.classList.toggle('off', settings.muted);
+
+    this.input.actions = {
+      camera: () => this.state === 'race' && this.switchCamera(),
+      pause: () => (this.state === 'paused' ? this.resume() : this.pause()),
+      restart: () => ['race', 'paused', 'finished'].includes(this.state) && this.start(),
+      mute: () => this.toggleMute(),
+      lamps: () => this.state === 'race' && this.toggleLamps(),
+      left: () => this.state === 'race' && this.indicate(-1),
+      right: () => this.state === 'race' && this.indicate(1),
+      horn: () => this.state === 'race' && this.sound.horn(),
+      weather: () => this.state === 'race' && ui.notify(WEATHERS[this.weather.next()], 1400),
+      // Controllers only: getting about in the menus.
+      move: (dx, dy) => ui.move(dx, dy),
+      accept: () => ui.accept(),
+      back: () => (this.state === 'paused' ? this.resume() : this.state === 'finished' && this.toMenu()),
+      start: () => (this.state === 'paused' ? this.resume() : this.start(this.state === 'menu')),
+    };
+    this.input.onPad = (on, sony) => {
+      ui.controller(on, sony, this.touch);
+      if (on) ui.notify('Controller connected', 1600);
+      else if (this.state === 'race') {
+        this.pause();
+        ui.notify('Controller unplugged', 1600);
+      }
+    };
+    addEventListener('blur', () => this.state === 'race' && !this.debug && this.pause());
+
+    const portrait = matchMedia('(orientation: portrait)');
+    const check = () => {
+      const block = this.touch && portrait.matches;
+      ui.rotate.hidden = !block;
+      if (block && this.state === 'race') this.pause();
+    };
+    portrait.addEventListener?.('change', check);
+    addEventListener('resize', check);
+    check();
+  }
+
+  /** Auto says what it has settled on. */
+  showTier() {
+    const { view } = this;
+    const button = document.querySelector('#optQuality [data-key=auto]');
+    if (button) button.textContent = view.auto ? `Auto: ${view.q.label}` : 'Auto';
+  }
+
+  /** Shows another choice as pressed in a segmented control. */
+  pick(id, key) {
+    this.ui.press(id, key);
+  }
+
+  tap() {
+    this.sound.unlock();
+    this.sound.click();
+  }
+
+  toggleMute() {
+    this.settings.muted = !this.settings.muted;
+    this.sound.setMuted(this.settings.muted);
+    this.ui.btnMute.classList.toggle('off', this.settings.muted);
+    store.save();
+  }
+
+  switchCamera() {
+    this.ui.notify(`${this.cam.next()} camera`);
+    this.settings.camera = this.cam.mode;
+    store.save();
+  }
+
+  /** Phones: go full screen and hold landscape where the browser allows it. */
+  async goLandscape() {
+    if (!this.touch) return;
+    try {
+      await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+      await screen.orientation?.lock?.('landscape');
+    } catch { /* iOS has no orientation lock: the rotate prompt covers it */ }
+  }
+
+  // ------------------------------------------------------------ race flow
+
+  resetCar() {
+    this.phys.reset(this.track.startS, -1.75);
+    this.traffic.reset(this.track.startS);
+    this.fx.clear();
+    this.world.breakables.reset();
+    this.lampLight.configure(this.q.street, this.view.camera);
+    this.damage.reset();
+    this.car.repair();
+    this.car.setDamage(this.damage);
+    this.ui.damage(this.damage);
+    Object.assign(this.signal, { side: 0, byHand: 0, held: 0, t: 0, on: false });
+    this.phys.snapshot(1, this.pose);
+    this.acc = 0;
+  }
+
+  toMenu() {
+    this.state = 'menu';
+    this.input.enabled = false;
+    this.input.release();
+    this.resetCar();
+    this.world.setStartLights(0);
+    this.ui.setBest(store.data.best[this.track.def.id]);
+    this.ui.rushEdge.style.opacity = 0;
+    this.ui.show('menu', this.touch);
+  }
+
+  /**
+   * Shows everything the race writes on the screen once behind the loading screen. On a first visit the browser builds
+   * its own shaders for each of these as it appears, and would do so during the countdown.
+   */
+  async rehearse() {
+    const { ui, phys } = this;
+    ui.loading.style.opacity = 0.99; // behind an opaque sheet nothing would be drawn
+    ui.resetRace();
+    ui.show('race', this.touch);
+    const show = [
+      () => ui.countdown('3'), () => ui.countdown('2'), () => ui.countdown('1'), () => ui.countdown('Go'),
+      () => ui.notify('Near miss, nitro up'),
+      () => ui.checkpoint(-1, 'Biswa Bangla Gate', 61.23, -1.5),
+      () => ui.checkpoint(-1, 'Biswa Bangla Gate', 84.56, 0.5),
+      () => ui.driftResult(790),
+      () => ui.shout('সাবাশ!', 0.3, 0.4),
+      () => ui.shout('হুররে!', 0.7, 0.4),
+    ];
+    for (let i = 0; i < 27; i++) {
+      show[i / 2]?.();
+      const k = (i % 9) / 9;
+      const car = Object.create(phys);
+      for (const [key, value] of Object.entries({ speed: 3 + i * 3.1, vf: 5, gear: 1 + (i % 6), rpm: 0.4 + k * 0.6, nitro: 1 - k, nitroOn: i % 9 > 5 })) Object.defineProperty(car, key, { value });
+      ui.update({ time: i * 12.34, car, progress: i / 27, driftRun: i > 12 ? i * 40 : 0 });
+      this.frame(1 / 60);
+      await new Promise((r) => setTimeout(r, 34));
+    }
+    document.getElementById('shouts').textContent = '';
+    ui.resetRace();
+    this.toMenu();
+    ui.loading.style.opacity = '';
+    this.view.frames.length = this.view.costs.length = 0;
+  }
+
+  start(fromMenu = false) {
+    this.sound.unlock();
+    if (fromMenu) this.goLandscape();
+    this.resetCar();
+    this.cam.snap(this.pose);
+    this.input.release();
+    this.input.enabled = true;
+    this.state = 'race';
+    this.time = 0;
+    this.countdown = 3.6;
+    this.lightState = 0;
+    this.nextCp = 0;
+    this.splits = [];
+    this.best = store.data.best[this.track.def.id] || null;
+    this.wrongWay = 0;
+    this.world.setStartLights(0);
+    this.lampsByHand = null;
+    this.weather.begin();
+    this.ui.resetRace();
+    this.ui.setBest(this.best);
+    this.ui.show('race', this.touch);
+  }
+
+  pause() {
+    if (this.state !== 'race') return;
+    this.state = 'paused';
+    this.input.release();
+    this.ui.show('pause', this.touch);
+  }
+
+  resume() {
+    if (this.state !== 'paused') return;
+    this.state = 'race';
+    this.sound.unlock();
+    this.ui.show('race', this.touch);
+  }
+
+  finish(overshoot) {
+    const id = this.track.def.id;
+    const time = this.time - overshoot;
+    const previous = this.best?.time;
+    const isBest = !previous || time < previous;
+    if (isBest) {
+      store.data.best[id] = { time, splits: this.splits.map((s) => s.time) };
+      store.save();
+    }
+    this.state = 'finished';
+    this.input.enabled = false;
+    this.sound.finish();
+    this.phys.driftScore += this.phys.driftRun;
+    this.phys.driftRun = 0;
+    this.ui.rushEdge.style.opacity = 0;
+    this.ui.results({
+      time, previous, isBest,
+      best: isBest ? time : previous,
+      splits: this.splits,
+      topSpeed: this.phys.topSpeed,
+      drift: this.phys.driftScore,
+      damage: this.damage.total,
+      broken: this.world.breakables.count,
+      bill: this.world.breakables.bill + Math.round(this.damage.total * 340) * 1000,
+      finishName: this.track.landmarks.at(-1).name,
+    });
+    this.ui.show('finish', this.touch);
+  }
+
+  /** Red, yellow, green: the car is held until green. */
+  lights(dt) {
+    if (this.countdown <= -1) return;
+    this.countdown -= dt;
+    const n = this.countdown > 3 ? 0 : this.countdown > 1 ? 1 : this.countdown > 0 ? 2 : 3;
+    const beat = Math.ceil(this.countdown);
+    if (beat !== this.beat && this.countdown < 3 && this.countdown > -0.5) {
+      this.beat = beat;
+      const go = beat <= 0;
+      this.ui.countdown(go ? 'Go' : String(beat));
+      this.sound.countdown(go);
+    }
+    if (n !== this.lightState) {
+      this.lightState = n;
+      this.world.setStartLights(n);
+    }
+  }
+
+  step(dt) {
+    const { phys } = this;
+    let input = this.input.read();
+    if (this.autopilot) input = this.autopilot(phys);
+    if (this.state === 'race') {
+      this.lights(dt);
+      if (this.countdown > 0) {
+        // Rev on the line, but stay put.
+        phys.rpm += ((input.gas ? 0.72 : 0.15) - phys.rpm) * dt * 5;
+        phys.throttle = input.gas;
+        return;
+      }
+      this.time += dt;
+    } else input = { steer: 0, gas: 0, brake: phys.vf > 1 ? 0.55 : 0, handbrake: 0, nitro: 0 };
+
+    const wasNitro = phys.nitroOn;
+    phys.step(dt, input);
+    if (phys.nitroOn && !wasNitro) this.sound.nitro();
+    this.traffic.update(dt, phys);
+    if (this.state === 'race') for (const h of this.world.breakables.touch(phys)) this.smash(h);
+
+    if (this.state === 'race') {
+      const cp = this.track.checkpoints[this.nextCp];
+      if (cp && phys.s >= cp.s) {
+        const t = this.time;
+        const ref = this.best?.splits?.[this.nextCp];
+        const delta = ref == null ? null : t - ref;
+        this.splits.push({ name: cp.name, time: t, delta });
+        this.ui.checkpoint(this.nextCp, cp.name, t, delta);
+        this.sound.checkpoint();
+        this.nextCp++;
+      }
+      if (phys.s >= this.track.finishS) this.finish((phys.s - this.track.finishS) / Math.max(phys.speed, 1));
+
+      const rel = Math.cos(phys.heading - phys.road.heading);
+      this.wrongWay = rel < -0.3 && phys.vf > 2 ? this.wrongWay + dt : 0;
+      if (this.wrongWay > 1.2) {
+        this.ui.notify('Wrong way, turn around', 900);
+        this.wrongWay = 0.4;
+      }
+    }
+  }
+
+  /** The car has run into standing water. */
+  wade() {
+    const { hit } = this.fx.water;
+    if (!hit || this.state !== 'race') return;
+    this.sound.splash(hit.force, hit.side, this.inside);
+    if (hit.force > 0.35) {
+      this.input.rumble(hit.force * 0.3, 0.2, 140);
+      this.cam.bump(hit.force * 0.07);
+    }
+  }
+
+  /** The crowd is heard from where it stands, and what it calls is written over its heads. */
+  cheer() {
+    const { crowd } = this.world.kit;
+    const cam = this.view.camera;
+    const at = this.shoutAt.copy(crowd.center).applyMatrix4(cam.matrixWorldInverse);
+    const loud = { race: 1, finished: 0.7 }[this.state] ?? 0;
+    const moving = this.state === 'finished' || this.phys.speed > 6;
+    const text = this.sound.crowd(crowd.level, (at.x / Math.max(4, at.length())) * 0.9, this.inside, loud, moving);
+    if (!text || this.state !== 'race' || at.z > -4) return;
+    at.applyMatrix4(cam.projectionMatrix);
+    if (Math.abs(at.x) < 0.96 && Math.abs(at.y) < 0.8) this.ui.shout(text, (at.x + 1) / 2, (1 - at.y) / 2);
+  }
+
+  /** Something at the roadside broke against the car. */
+  smash(h) {
+    const { phys, damage } = this;
+    const v = phys.speed;
+    phys.vx *= 1 - h.slow;
+    phys.vz *= 1 - h.slow;
+    if (h.fixed) phys.give(h.side);
+    this.sound.smash(h.sound, v);
+    this.lampLight.changed(h.x, h.z);
+    this.cam.bump(0.08 + h.slow * 3);
+    if (h.sound === 'concrete') this.fx.dust(h.x, h.y, h.z, phys.vx, phys.vz, 7);
+    else if (h.sound === 'metal' || h.sound === 'pole') this.fx.sparks(h.x, h.y, h.z, phys.vx * 0.6, phys.vz * 0.6, h.sound === 'pole' ? 26 : 9);
+    if (h.sound === 'pole' && this.touch) navigator.vibrate?.(60);
+    // Where on the car it struck: in line with the object, at the front corner.
+    const dx = h.x - phys.x;
+    const dz = h.z - phys.z;
+    const s = Math.sin(phys.heading);
+    const c = Math.cos(phys.heading);
+    const x = Math.max(-0.9, Math.min(0.9, dx * c - dz * s));
+    const z = Math.max(-2.1, Math.min(2.1, dx * s + dz * c));
+    this.hurt(x, Math.abs(x) > 0.85 ? z : Math.sign(z || 1) * 2.15, h.hurt > 0 ? 2.4 + h.hurt * (v / 28) : 0, h.sound === 'pole' ? 0.7 : 0.45);
+  }
+
+  /** The car takes a blow at x, z (metres to its left, metres ahead). */
+  hurt(x, z, impact, y = 0.6) {
+    const { damage, car, phys } = this;
+    const before = { ...damage };
+    const force = damage.hit(x, z, impact);
+    if (!force) return;
+    car.panels.dent(x, y, z, force);
+    let glass = damage.crack > before.crack + 0.05;
+    for (const k of ['headL', 'headR', 'tailL', 'tailR']) {
+      if (!before[k] || damage[k]) continue;
+      glass = true;
+      const [lx, lz] = [k.endsWith('L') ? 0.56 : -0.56, k.startsWith('head') ? 2.15 : -2.2];
+      const s = Math.sin(phys.heading);
+      const c = Math.cos(phys.heading);
+      this.world.breakables.spray(phys.x + lx * c + lz * s, phys.y + 0.6, phys.z - lx * s + lz * c, phys.vx * 0.8, phys.vz * 0.8, 9, k.startsWith('head') ? ['#e8f1f6', '#cfdde6'] : ['#c4120a', '#7c0b06'], { size: 0.05 });
+    }
+    if (glass) this.sound.glass();
+    for (const k of ['wing', 'mirrorL', 'mirrorR']) {
+      if (damage[k]) continue;
+      const piece = car.detach(k);
+      if (!piece) continue;
+      const out = k === 'wing' ? 0 : k === 'mirrorL' ? 2.5 : -2.5;
+      this.world.breakables.toss(piece.mesh, piece.half, {
+        x: phys.vx * 0.72 + Math.cos(phys.heading) * out, y: 3.2, z: phys.vz * 0.72 - Math.sin(phys.heading) * out, floor: phys.y,
+      });
+    }
+    // A hard blow also chips the paint.
+    if (force > 0.15) {
+      const s = Math.sin(phys.heading);
+      const c = Math.cos(phys.heading);
+      this.world.breakables.spray(phys.x + x * c + z * s, phys.y + 0.6, phys.z - x * s + z * c, phys.vx * 0.7, phys.vz * 0.7, Math.round(force * 14), [`#${car.paint.color.getHexString()}`, '#1a1b1d'], { size: 0.06 });
+    }
+    phys.power = damage.power;
+    phys.pull = damage.pull;
+    car.setDamage(damage);
+    this.ui.damage(damage);
+    if (force > 0.55) this.ui.notify('Heavy damage', 1200);
+  }
+
+  /** Smoke from the player's engine and from wrecked traffic. */
+  fumes(dt) {
+    const { damage, phys, fx, traffic, track } = this;
+    this.fumeAcc = (this.fumeAcc || 0) + dt * 30;
+    while (this.fumeAcc > 1) {
+      this.fumeAcc -= 1;
+      if (Math.random() < damage.smoke) {
+        // The engine sits behind the seats; in the cockpit its smoke stays out of sight.
+        fx.fume(phys.x - Math.sin(phys.heading) * 1.4, phys.y + 1, phys.z - Math.cos(phys.heading) * 1.4, phys.vx, phys.vz, damage.smoke);
+      }
+      for (const c of traffic.cars) {
+        if (c.oncoming || c.wreck < 0.4 || Math.random() > c.wreck * 0.5) continue;
+        const p = track.P.at(c.s + (c.dent[1] > 0 ? c.type.length * 0.4 : -c.type.length * 0.3), c.lat);
+        fx.fume(p.x, p.y + 0.9, p.z, 0, 0, c.wreck * 0.7);
+      }
+    }
+  }
+
+  events() {
+    const { phys, sound, fx, cam } = this;
+    for (const e of phys.events) {
+      if (e.type === 'wall' || e.type === 'car') {
+        const k = Math.min(1, e.impact / 14);
+        sound.thud(e.impact);
+        this.input.rumble(0.3 + e.impact / 16, 0.4, 160 + Math.min(260, e.impact * 16));
+        cam.bump(0.2 + k);
+        const sx = phys.road.rx * e.side;
+        const sz = phys.road.rz * e.side;
+        fx.sparks(phys.x + sx, phys.y, phys.z + sz, phys.vx, phys.vz, 6 + Math.round(k * 24));
+        if (k > 0.5 && this.touch) navigator.vibrate?.(40);
+        if (e.type === 'wall') {
+          const broke = this.world.breakables.crash(phys, e.impact, e.side);
+          for (const h of broke) {
+            sound.smash(h.sound, phys.speed);
+            this.lampLight.changed(h.x, h.z);
+            if (h.sound === 'concrete') fx.dust(h.x, h.y, h.z, phys.vx, phys.vz, 9);
+            if (h.fixed) phys.give(e.side);
+          }
+          // Turn "to the right of the road" into the car's own directions to find the corner that hit.
+          const s = Math.sin(phys.heading);
+          const c = Math.cos(phys.heading);
+          const lx = sx * c - sz * s;
+          const lz = sx * s + sz * c;
+          const lead = Math.abs(lz) > 0.12 ? Math.sign(lz) * 2.05 : Math.sign(phys.vf || 1) * 1.2;
+          this.hurt(Math.sign(lx) * (Math.abs(lz) > 0.75 ? 0.3 : 0.88), lead, e.impact * 0.9);
+        } else if (e.at) this.hurt(e.at[0], e.at[1], e.impact);
+      } else if (e.type === 'nearMiss') {
+        this.ui.notify('Near miss, nitro up');
+        sound.horn();
+      } else if (e.type === 'driftEnd') this.ui.driftResult(e.points);
+      else if (e.type === 'shift') sound.shift();
+      else if (e.type === 'pothole') {
+        sound.thud(2 + e.impact * 5);
+        if (this.weather.wet > 0.45) fx.water.burst(this.pose, phys, e.side, Math.min(1, 0.35 + e.impact));
+        this.input.rumble(0.25 + e.impact * 0.5, 0.3, 130);
+        cam.bump(0.1 + e.impact * 0.28);
+      } else if (e.type === 'kerb') {
+        sound.thud(3);
+        cam.bump(0.12);
+      }
+    }
+    phys.events.length = 0;
+    if (phys.scrape > 0.6 && phys.speed > 12 && Math.random() < 0.5) {
+      const side = Math.sign(phys.lat);
+      fx.sparks(phys.x + phys.road.rx * side, phys.y, phys.z + phys.road.rz * side, phys.vx, phys.vz, 2);
+    }
+  }
+
+  /** Moves the player in or out of the driver's seat and keeps the instruments alive. */
+  seat(dt) {
+    const inside = this.cam.inside && (this.state === 'race' || this.state === 'paused');
+    if (this.inside !== inside) {
+      this.inside = inside;
+      this.cockpit.setVisible(inside);
+      this.car.setInside(inside);
+      document.body.classList.toggle('inside', inside);
+    }
+    if (!inside || !dt) return;
+    const { now, wet, kind } = this.weather;
+    this.sky ??= new THREE.Color();
+    this.sky.copy(now.hemiSky).multiplyScalar(now.hemi * 0.55);
+    this.cockpit.update({
+      phys: this.phys, dt, clock: this.clock, lamps: this.lamps, dark: now.headlight, rain: Math.min(1, now.rain * this.shelter + (now.rain > 0.02 ? this.fx.water.glass * 0.8 : 0)), wet,
+      signal: this.signal.side, blinkOn: this.signal.on, damage: this.damage, light: this.sky,
+      weather: kind === 'front' ? 'Dust storm' : WEATHERS[kind] || '',
+    });
+  }
+
+  // ------------------------------------------------------------ frame
+
+  frame(dt) {
+    const { phys, pose, state } = this;
+    const live = state === 'race' || state === 'finished';
+    this.input.poll(state !== 'race');
+    if (live) {
+      this.clock += dt;
+      this.acc += dt;
+      while (this.acc >= STEP) {
+        this.acc -= STEP;
+        this.step(STEP);
+        if (this.state !== state && this.state !== 'finished') break;
+      }
+      phys.snapshot(this.acc / STEP, pose);
+      this.events();
+    } else if (state === 'menu') {
+      this.clock += dt;
+      phys.snapshot(1, pose);
+    }
+
+    const shown = live || state === 'menu' ? dt : 0;
+    if (shown) {
+      this.blow(dt);
+      this.blink(dt);
+      this.world.breakables.update(dt);
+      this.fumes(dt);
+    }
+    this.car.update(pose, shown, this.signal.on ? this.signal.side : 0);
+    this.traffic.clock = this.clock;
+    this.traffic.render(live ? this.acc : 0);
+    if (shown) {
+      this.fx.update(dt, this.clock, pose, phys, { wet: this.weather.wet, half: this.track.half, lamps: this.weather.now.lamps });
+      this.wade();
+    }
+
+    if (this.state === 'menu') this.cam.menu(pose, dt, this.view.camera.aspect > 1.2 && !this.touch ? -1.9 : 0);
+    else if (this.state === 'finished') this.cam.menu(pose, dt, 0);
+    else if (this.state === 'race') this.cam.drive(pose, phys, dt, this.clock, this.car.body);
+    this.seat(shown);
+
+    this.world.update(this.clock, phys.s, this.view.camera, Object.assign(this.star, { x: pose.x, y: pose.y, z: pose.z, s: phys.s }));
+    this.air.follow(pose.x, pose.y, pose.z, pose.heading);
+    this.lampLight.update(phys.s, this.weather.now.lamps);
+    this.lampLight.boxes([Object.assign(this.own, { x: pose.x, z: pose.z, heading: pose.heading }), ...this.traffic.nearest(pose.x, pose.z, 3)]);
+    this.fx.setViewport(this.view.drawHeight, this.view.camera.fov);
+    shared.uTime.value = this.clock % 3600;
+    const beam = this.lamps ? (0.12 + 0.88 * this.weather.now.headlight) * this.car.beamLeft : 0;
+    const { headL, headR } = this.car.ok;
+    this.lampLight.beam(pose, beam, headL === headR ? 0 : headL ? 0.56 : -0.56);
+    this.ambient.update({ time: this.clock % 3600, dt: shown, scale: this.fx.viewScale, vx: phys.vx, vz: phys.vz, wind: this.wind, shelter: this.shelter, beam, pose });
+    this.sound.update(phys, this.state === 'race' ? 1 : this.state === 'finished' ? 0.45 : 0, { rain: this.weather.now.rain * (0.3 + 0.7 * this.shelter), wind: this.weather.gust, wet: this.weather.wet, water: this.fx.water.depth, inside: this.inside });
+
+    this.cheer(dt);
+    if (this.state === 'race') {
+      const v = Math.min(1, phys.speed / 76);
+      const target = (Math.max(0, v - 0.45) * 0.9 + (phys.nitroOn ? 0.6 : 0)) * (this.inside ? 0.35 : 1);
+      this.view.speed += (target - this.view.speed) * Math.min(1, dt * 5);
+      this.ui.update({ time: this.time, car: phys, progress: this.track.progress(phys.s), driftRun: phys.driftRun });
+    } else this.view.speed = 0;
+    this.view.render({
+      dt, sun: this.air.sun, pose, beam: beam * (this.inside ? 0.5 : 1), // less glare for eyes right behind the lamps
+      lamps: this.weather.now.halo > 0.05 ? this.world.lampsNear(phys.s, MAX_LAMPS) : [],
+    });
+  }
+}
+
+const game = new Game();
+if (new URLSearchParams(location.search).has('debug')) {
+  window.rush = game;
+  game.debug = true;
+}
+game.boot().catch((err) => {
+  console.error(err);
+  document.getElementById('loadText').textContent = /webgl/i.test(err.message)
+    ? 'This browser could not start WebGL. Turn on hardware acceleration, or try the latest Chrome, Edge, Firefox or Safari.'
+    : `The game could not start: ${err.message}`;
+});

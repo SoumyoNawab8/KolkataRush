@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#14264a">
+  <title>Kolkata Rush</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f7b90a'/%3E%3Cpath d='M6 22 14 8h12l-8 14z' fill='%2314264a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
+</head>
+<body>
+  <canvas id="scene" aria-label="Kolkata Rush race view"></canvas>
+  <div id="rushEdge" aria-hidden="true"></div>
+
+  <!-- In-race display -->
+  <div id="hud" class="layer" hidden>
+    <div class="clock">
+      <div id="time" class="num">0:00.00</div>
+      <div id="bestLine"></div>
+      <div id="split" role="status"></div>
+    </div>
+
+    <div class="route">
+      <div class="route-line"><div id="routeFill"></div><div id="routePins"></div></div>
+      <div id="percent" class="num">0%</div>
+    </div>
+
+    <div class="corner">
+      <div class="tools">
+        <button type="button" id="btnPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+        <button type="button" id="btnCamera" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 8h11v9H3zM14 11l6-3v9l-6-3"/></svg></button>
+        <button type="button" id="btnMute" aria-label="Mute sound"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path class="wave" d="M16 9c1.6 1.8 1.6 4.2 0 6M18.5 6.5c3 3.2 3 7.8 0 11"/></svg></button>
+      </div>
+      <canvas id="minimap" width="360" height="360" aria-label="Route map"></canvas>
+    </div>
+
+    <div class="dash">
+      <div class="state">
+        <span id="dmgText"></span>
+        <svg viewBox="0 0 40 72" aria-hidden="true"><path id="dmg-front" d="M8 18V9q0-6 6-7h12q6 1 6 7v9z"/><path id="dmg-left" d="M7 21h8v28H7z"/><path id="dmg-right" d="M25 21h8v28h-8z"/><path id="dmg-rear" d="M8 52h24v11q0 6-5 7H13q-5-1-5-7z"/></svg>
+      </div>
+      <div class="readout">
+        <div id="gear" class="num" aria-label="Gear">1</div>
+        <div id="speed" class="num">0</div>
+        <div class="unit">km/h</div>
+      </div>
+      <div class="gauge tach"><div id="tach"></div></div>
+      <div class="gauge nitro"><div id="nitro"></div></div>
+      <div class="gauge-label">Nitro</div>
+    </div>
+
+    <div id="drift" aria-hidden="true"></div>
+    <div id="toast" role="status"></div>
+    <div id="shouts" lang="bn" aria-hidden="true"></div>
+    <div id="count" class="num" role="status"></div>
+  </div>
+
+  <!-- Touch controls -->
+  <div id="pad" hidden>
+    <div class="steer">
+      <div class="ctl" data-control="left" role="button" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></div>
+      <div class="ctl" data-control="right" role="button" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></div>
+    </div>
+    <div class="pedals">
+      <div class="ctl nitro" data-control="nitro" role="button">Nitro</div>
+      <div class="ctl drift" data-control="handbrake" role="button">Drift</div>
+      <div class="ctl brake" data-control="brake" role="button">Brake</div>
+      <div class="ctl gas" data-control="gas" role="button">Gas</div>
+    </div>
+  </div>
+
+  <!-- Start menu -->
+  <main id="menu" class="layer scrolls" hidden>
+    <h1><span lang="bn">কলকাতা</span> Rush</h1>
+
+    <section class="sign" aria-labelledby="mapName">
+      <canvas id="mapPreview" width="520" height="520" aria-hidden="true"></canvas>
+      <div class="sign-text">
+        <p class="map-no">Map 1</p>
+        <h2 id="mapName">Eco Park to Technopolis</h2>
+        <p id="mapVia">via Biswa Bangla Gate</p>
+        <dl>
+          <div><dt>Distance</dt><dd id="mapKm" class="num">5.5 km</dd></div>
+          <div><dt>Best time</dt><dd id="mapBest" class="num">Not set</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <form class="options" onsubmit="return false">
+      <fieldset>
+        <legend>Time of day</legend>
+        <div class="seg" id="optTime"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Weather</legend>
+        <div class="seg" id="optWeather"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Graphics</legend>
+        <div class="seg" id="optQuality"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Paint</legend>
+        <div class="paints" id="optPaint"></div>
+      </fieldset>
+      <button type="button" id="btnRace">Race</button>
+      <p class="keys" id="boardKeys"><kbd>W A S D</kbd> or arrows drive, <kbd>Space</kbd> drift, <kbd>Shift</kbd> nitro, <kbd>C</kbd> camera, <kbd>L</kbd> lights, <kbd>Q</kbd> <kbd>E</kbd> indicators, <kbd>H</kbd> horn, <kbd>T</kbd> weather</p>
+      <p class="keys pads" id="padKeys" hidden></p>
+      <p class="credit">Map data © OpenStreetMap contributors (ODbL)</p>
+    </form>
+  </main>
+
+  <!-- Pause -->
+  <div id="pause" class="layer sheet" hidden>
+    <div class="card">
+      <h2>Paused</h2>
+      <button type="button" class="primary" id="btnResume">Resume</button>
+      <button type="button" id="btnRestart">Restart race</button>
+      <button type="button" id="btnQuit">Back to menu</button>
+    </div>
+  </div>
+
+  <!-- Finish -->
+  <div id="finish" class="layer sheet scrolls" hidden>
+    <div class="card wide">
+      <h2 id="finishTitle">You reached Technopolis</h2>
+      <div id="finalTime" class="num">0:00.00</div>
+      <p id="finalNote"></p>
+      <table>
+        <tbody id="finalSplits"></tbody>
+      </table>
+      <dl class="stats">
+        <div><dt>Top speed</dt><dd id="finalTop" class="num"></dd></div>
+        <div><dt>Drift score</dt><dd id="finalDrift" class="num"></dd></div>
+        <div><dt>Best time</dt><dd id="finalBest" class="num"></dd></div>
+        <div><dt>Car damage</dt><dd id="finalDamage" class="num"></dd></div>
+        <div><dt>Things broken</dt><dd id="finalBroken" class="num"></dd></div>
+        <div><dt>Repair bill</dt><dd id="finalBill" class="num"></dd></div>
+      </dl>
+      <div class="row">
+        <button type="button" class="primary" id="btnAgain">Race again</button>
+        <button type="button" id="btnMenu">Back to menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="rotate" class="layer" hidden>
+    <svg viewBox="0 0 80 80" aria-hidden="true"><rect x="26" y="10" width="28" height="50" rx="5"/><path d="M14 52a30 30 0 0 0 22 18m0 0-7-7m7 7-9 3"/></svg>
+    <p>Turn your phone sideways to drive</p>
+  </div>
+
+  <div id="loading" class="layer">
+    <div class="load-title"><span lang="bn">কলকাতা</span> Rush</div>
+    <div class="load-bar"><div id="loadFill"></div></div>
+    <p id="loadText">Starting up</p>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

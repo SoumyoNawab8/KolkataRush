@@ -1,0 +1,240 @@
+// Map 1: Eco Park Gate 1 to Technopolis, along the real roads of New Town and Sector V, Kolkata.
+//
+// The route follows Biswa Bangla Sarani south from Eco Park, turns right under Biswa Bangla Gate at
+// Narkel Bagan, crosses the canal flyover past Nazrul Tirtha and the bridge into Salt Lake Sector V.
+// Road centre-lines, the metro line, building footprints, water and parks come from OpenStreetMap
+// (see tools/map/build_map.py). Positions are metres from the gate, x east and z south.
+
+import { SEEN, UNMAPPED } from './data/street-view.js';
+import { biswaBanglaGate, ecoParkGate, finishArch, startGantry, technopolis } from '../world/landmarks.js';
+import { conventionCentre, frameOffice, hoardings, metroWorks, nazrulTirtha, overDeck, powerLine, ribbonOffice, siteFence, skywalk, steelFlyover, streetSigns } from '../world/places.js';
+import { roadWear } from '../world/roadWear.js';
+import { streetLife } from '../world/streetLife.js';
+import { GROUND_Y } from '../world/kit.js';
+import { makeRng } from '../core/rng.js';
+import { textPanel } from '../world/textures.js';
+import map from './data/new-town.js';
+
+// Invented companies for the rooftop signs and hoardings.
+const ROOFTOP_NAMES = [
+  { text: 'SUNDARBAN SOFT', color: '#7fe0a0' },
+  { text: 'HOOGHLY SYSTEMS', color: '#8cc8ff' },
+  { text: 'MISHTI CLOUD', color: '#ffd35a' },
+  { text: 'নিউ টাউন টেক', color: '#ffffff', bengali: true },
+  { text: 'HOWRAH LOGIC', color: '#ff9d7a' },
+  { text: 'SHIULI LABS', color: '#ffffff' },
+  { text: 'TERRACOTTA.AI', color: '#ff8a5c' },
+];
+const ADS = [
+  ['#d8231c', '#fff3c9', 'দার্জিলিং চা', 'KANCHAN TEA'],
+  ['#0d3b8c', '#ffd23a', 'পাড়ার মিষ্টি দই', 'PARAR MISHTI DOI'],
+  ['#f2b10c', '#5b1f12', 'শারদ উৎসব', 'PUJO SALE 50%'],
+  ['#0b6b52', '#ffffff', 'নতুন ফ্ল্যাট', 'SHIULI HEIGHTS 2 & 3 BHK'],
+  ['#5a1470', '#ffffff', 'সোনার গয়না', 'SWARNA JEWELLERS'],
+  ['#ecece6', '#b3231c', 'গরম রসগোল্লা', 'ROSOGOLLA HOUSE'],
+];
+
+export default {
+  id: 'new-town-sector-v',
+  number: 1,
+  name: 'Eco Park to Technopolis',
+  via: 'via Biswa Bangla Gate',
+  seed: 2026,
+
+  roadHalf: 8, // half width of the player's carriageway
+  axis: map.axis,
+  gate: map.gate,
+
+  // Race
+  startS: map.startS,
+  finishS: map.finishS,
+  checkpoints: [
+    { name: 'Convention Centre', at: 1900 },
+    { name: 'Biswa Bangla Gate', at: 'gate' },
+    { name: 'Nazrul Tirtha', at: 4409 },
+    { name: 'Sector V bridge', at: 5250 },
+  ],
+  landmarks: [
+    { name: 'Eco Park Gate 1', at: map.startS },
+    { name: 'Biswa Bangla Gate', at: 'gate' },
+    { name: 'Technopolis', at: 'finish' },
+  ],
+
+  /** Describes the surroundings with the city kit. Returns hooks the game calls during a race. */
+  build(kit) {
+    const { track } = kit;
+    const S = track.startS;
+    const gate = track.gateS;
+    const F = track.finishS;
+    const L = track.length;
+    const at = (ref) => track.sOf(ref);
+    const list = (l) => l.map(([s, w]) => [at(s), w]);
+
+    // Stretches of the median where some railing panels are painted yellow.
+    const yellow = (s) => [[2600, 2640], [2925, 2960], [4040, 4100], [4500, 4560], [4600, 4660], [4860, 4900]].some(([a, b]) => s > at(a) && s < at(b));
+
+    kit.ground();
+    kit.road({ openings: { L: list(map.opens.L), R: list(map.opens.R) }, medianFence: (s) => s > gate, medianRail: (s) => s < at(5340), yellow });
+    kit.streets(map.roads);
+    kit.water(map.water, map.canals);
+
+    // Landmarks first, so buildings and trees keep clear of them.
+    const setStartLights = startGantry(kit, S + 8);
+    ecoParkGate(kit, S + 78);
+    biswaBanglaGate(kit);
+    finishArch(kit, F);
+    technopolis(kit, -3491, -118, 2.696);
+    steelFlyover(kit, at(1828));
+    skywalk(kit, at(1868), at(2052), at(1986));
+    conventionCentre(kit, at(2008), at(2146));
+    ribbonOffice(kit, at(1362), track.half * 2 + 62);
+    nazrulTirtha(kit, -2390, -366);
+    frameOffice(kit, at(4538), -78);
+    const fin = track.P.at(at(1290), -48);
+    kit.place('fin_tower', fin.x, GROUND_Y, fin.z, fin.heading - Math.PI / 2, at(1290));
+    kit.block(fin.x, fin.z, 26);
+
+    // Metro: Orange Line along the whole route, Green Line crossing beyond Technopolis.
+    // It climbs over the steel flyover and drops to the Convention Centre platforms.
+    const ramp = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a))) ** 2 * (3 - 2 * Math.min(1, Math.max(0, (v - a) / (b - a))));
+    const metro = map.metro.map(([x, z, y]) => {
+      const s = track.P.project(x, z).s;
+      return [x, z, y + 4.6 * ramp(s, at(1690), at(1800)) * (1 - ramp(s, at(1850), at(1948)))];
+    });
+    kit.viaduct(metro, { stations: map.stations });
+    kit.viaduct(map.line2);
+    overDeck(kit, at(5700), at(5835));
+    overDeck(kit, at(3372), at(3452), 0.88); // the station box over Street 240
+    overDeck(kit, at(4384), at(4448), 0.88); // and the one at the Nazrul Tirtha crossing
+    metroWorks(kit, at(5592), at(5690));
+    for (const [ref, side] of [[1130, -1], [2070, 1], [4350, -1]]) {
+      const lat = side < 0 ? -track.half - 25 : track.half + 25;
+      const path = side < 0 ? track.P : track.O;
+      const s = side < 0 ? at(ref) : track.O.s[track.P.indexAt(at(ref))];
+      const p = path.at(s, lat);
+      kit.place('station_entry', p.x, GROUND_Y, p.z, p.heading + (side < 0 ? -Math.PI / 2 : Math.PI / 2), at(ref));
+      kit.block(p.x, p.z, 8);
+    }
+
+    // Junctions, stops and signs.
+    for (const s of map.signals) {
+      const q = at(s);
+      if (q > S + 40 && Math.abs(q - F) > 40 && q < L - 30) kit.junction(q);
+    }
+    for (const [s, side] of map.stops) if (s > 60) kit.busStop(at(s), side === 'L' ? 'left' : 'right');
+    for (const s of [1010, 1960, 3180, 3420]) kit.busStop(at(s), 'left');
+    for (const s of [1240, 1830, 2900]) kit.busStop(at(s), 'right');
+    kit.highwaySign(at(880), [
+      { bn: 'বিশ্ব বাংলা গেট', en: 'Biswa Bangla Gate', arrow: 'up' },
+      { bn: 'সল্টলেক সেক্টর ৫', en: 'Salt Lake Sector V', km: '5 km' },
+    ]);
+    kit.highwaySign(gate - 290, [
+      { bn: 'সল্টলেক সেক্টর ৫', en: 'Salt Lake Sector V', arrow: 'right' },
+      { bn: 'টেকনোপলিস', en: 'Technopolis', km: '3.8 km' },
+    ]);
+    kit.highwaySign(gate + 330, [{ bn: 'টেকনোপলিস', en: 'Technopolis', km: '3.2 km' }]);
+    kit.highwaySign(at(4900), [{ bn: 'টেকনোপলিস', en: 'Technopolis', km: '1 km' }]);
+    kit.chevrons(gate - 34, gate + 24);
+
+    const ads = ADS.map(([bg, fg, bn, en]) => textPanel(1024, 546, { bg, border: '#f6f3ea', items: [{ text: bn, bengali: true, size: 150, y: 0.34, color: fg, max: 0.86 }, { text: en, size: 118, y: 0.73, color: fg, max: 0.88 }] }));
+    [[1480, 'left'], [2290, 'left'], [2700, 'left'], [3330, 'right'], [3860, 'right'], [4640, 'left'], [4990, 'right'], [5560, 'left']].forEach(([s, side], i) => kit.billboard(at(s), side, ads[i % ads.length], side === 'left' && s > 2600 ? 21 : 9));
+    // The approach to the Sector V bridge is lined with hoardings on scaffolds; one stands on a house roof.
+    hoardings(kit, [[at(5128), 27.2, 9, 5, 7], [at(5150), 27.2, 12, 6, 4], [at(5172), 27.2, 8, 8, 4], [at(5192), 27.2, 13, 6, 5], [at(5214), 27.2, 7, 9, 4], [at(5232), 27.2, 13, 6.5, 4.5], [at(5252), 27.2, 8, 10, 4], [at(5272), 27.2, 14, 7, 5], [at(5290), 27.2, 10, 6, 6], [at(5318), 27.2, 12, 7, 4], [at(5338), 27.2, 8, 9, 4], [at(5380), 27.2, 12, 6, 6], [at(5402), 27.2, 14, 7, 5], [at(5484), 27.2, 12, 7, 5], [at(5520), 27.2, 9, 8, 5], [at(5562), 27.2, 13, 6.5, 5], [at(5612), 34, 14, 8, 8]], ads);
+    powerLine(kit, [[at(5246), -78], [at(5398), -52], [at(5530), 66], [at(5668), 92]]);
+    siteFence(kit, at(1215), at(1340), -track.half - 14);
+
+    streetSigns(kit, [[at(640), 'zone'], [at(1120), 'slow'], [at(1420), 'works'], [at(1560), 'zone', 'right'], [at(2168), 'up'], [at(2205), 'up', 'right'], [at(2820), 'slow'], [at(3060), 'zone'], [at(4585), 'works'], [at(4700), 'zone', 'right'], [at(4960), 'slow'], [at(5180), 'works']]);
+
+    // Loose things at the kerb, where Street View shows them.
+    const { half } = track;
+    const row = (name, from, to, step, lat, yaw = 0) => {
+      for (let s = at(from); s < at(to); s += step) kit.loose(name, s, lat, { yaw });
+    };
+    row('bollard', 2092, 2150, 2.6, -half + 0.5);
+    row('planter', 2152, 2200, 3.1, -half + 0.35, Math.PI / 2);
+    row('hoarding', 5592, 5700, 2.7, half - 0.55, Math.PI / 2);
+    row('cone', 5560, 5592, 4, half - 0.4);
+    row('cone', 1405, 1440, 5, -half + 0.6);
+    row('drum', 5005, 5030, 4.5, half - 0.6);
+    row('hoarding', 5008, 5026, 2.7, -half + 0.45, Math.PI / 2);
+    row('drum', 2860, 2880, 5, -half + 0.6);
+    row('cone', 3340, 3372, 4, -half + 0.5);
+    row('bollard', 4455, 4490, 3, -half + 0.45);
+    row('cone', 4880, 4900, 4, half - 0.5);
+    row('drum', 1812, 1822, 3, -half + 0.6);
+
+    // Real footprints near the road, simpler blocks beyond.
+    // What Street View shows for each building that can be recognised from the road, and a few that the map lacks.
+    for (const b of map.buildings) {
+      const seen = SEEN[`${b[3]},${b[4]}`];
+      if (!seen) {
+        // Between Nazrul Tirtha and the Sector V bridge nothing else rises above the trees.
+        if (b[0] > 4590 && b[0] < 5420 && b[1] > 7) [b[1], b[2]] = [4 + (b[1] % 3), b[2] % 2 ? 7 : 6];
+        else if (b[0] >= 5420 && b[0] < 5700) b[1] = Math.min(b[1], 8);
+        continue;
+      }
+      const [floors, style, tint, more] = seen;
+      b[1] = floors;
+      b[2] = style;
+      b.look = { ...more, tint };
+    }
+    const extra = UNMAPPED.map(([ref, lat, w, d, floors, style, tint, more]) => kit.plot(at(ref), lat, w, d, floors, style, { ...more, tint }));
+    kit.footprints([...map.buildings, ...extra], { signs: ROOFTOP_NAMES.length });
+    kit.distant(map.far);
+
+    streetLife(kit, 20, L - 40);
+
+    // Crowds where people would gather, small knots of them in between, and somebody at every tea stall.
+    const { crowd } = kit;
+    crowd.line(S - 22, S + 62, 3);
+    for (const c of track.checkpoints ?? []) if (c.s > S + 200 && c.s < F - 200) crowd.line(c.s - 78, c.s - 24, 3);
+    crowd.line(gate + 24, gate + 74, 3);
+    crowd.line(F - 95, F + 26, 3, 0.92);
+    const some = makeRng(77);
+    for (let s = S + 190; s < F - 140; s += some.range(130, 260)) crowd.line(s, s + some.range(4, 15), some.int(1, 2), 0.8);
+    for (const t of kit.stalls) crowd.atStall(t);
+
+    // Lamps and planting, following what lines each stretch.
+    kit.lamps(18, L - 30);
+    // Weighted by repetition.
+    const shade = ['rain_tree', 'neem', 'kadam', 'rain_tree2', 'chhatim', 'neem', 'rain_tree', 'gulmohar'];
+    const palms = ['royal_palm', 'royal_palm', 'date_palm'];
+    kit.avenue({ from: 10, to: at(1000), every: 11, side: 'left', lat: 3.6, kinds: ['royal_palm', 'royal_palm', 'neem'], scale: [0.85, 1.1] });
+    kit.avenue({ from: 10, to: at(1200), every: 12, side: 'right', lat: 3.6, kinds: ['royal_palm', 'royal_palm', 'rain_tree2', 'kadam', 'rain_tree'], scale: [0.8, 1.05] });
+    kit.avenue({ from: at(1200), to: gate - 90, every: 13, side: 'right', lat: 3.5, kinds: ['kadam', 'debdaru', 'chhatim', 'gulmohar', 'rain_tree'], scale: [0.75, 1] });
+    kit.avenue({ from: at(1000), to: gate - 90, every: 13, side: 'left', lat: 3.5, kinds: ['debdaru', 'chhatim', 'rain_tree2', 'debdaru', 'neem'], scale: [0.75, 1] });
+    kit.avenue({ from: gate + 90, to: L - 30, every: 12, side: 'right', lat: 3.6, kinds: ['neem', 'kadam', 'rain_tree2', 'date_palm', 'gulmohar', 'chhatim'], scale: [0.75, 1.05] });
+    kit.avenue({ from: gate + 90, to: L - 30, every: 14, side: 'left', lat: 3.4, kinds: ['small_tree', 'kadam', 'date_palm'], scale: [0.75, 1] });
+    kit.medianGarden(20, gate - 110, ['small_tree', 'debdaru', 'rain_tree', 'shrub', 'flower_shrub', 'royal_palm', 'shrub']);
+    // New Town proper: tall shade trees down the middle.
+    kit.medianGarden(gate + 120, L, ['neem', 'kadam', 'rain_tree2', 'shrub', 'small_tree', 'chhatim'], { every: 8, row: ['neem', 'kadam', 'chhatim', 'neem', 'small_tree'] });
+    kit.medianFlowers(20, gate - 100);
+    for (const side of ['left', 'right']) {
+      kit.scatter({ from: 0, to: at(1050), count: 330, side, near: 7, far: 46, kinds: [...shade, 'coconut', 'shrub'] });
+      kit.scatter({ from: at(1050), to: gate - 60, count: 210, side, near: 7, far: 40, kinds: [...shade, ...palms, 'shrub', 'flower_shrub'] });
+      kit.scatter({ from: gate + 60, to: at(5100), count: 520, side, near: 7, far: 48, kinds: [...shade, 'date_palm', 'coconut', 'shrub', 'small_tree', 'banana'] });
+      kit.scatter({ from: at(5100), to: L, count: 240, side, near: 7, far: 40, kinds: [...shade, 'coconut', 'date_palm', 'shrub'] });
+    }
+    for (const [a, b, every, kinds] of [
+      [2180, 2330, 9, ['rain_tree', 'neem', 'kadam', 'gulmohar']],
+      [2545, 2780, 11, ['neem', 'kadam', 'rain_tree2', 'small_tree']],
+      [2765, 2850, 9, ['royal_palm', 'date_palm', 'neem']],
+      [2860, 3150, 9, ['neem', 'kadam', 'rain_tree2', 'neem', 'debdaru']],
+      [3160, 3340, 9, ['date_palm', 'royal_palm', 'date_palm', 'kadam']],
+    ]) for (const lat of [3.7, 6.2]) kit.avenue({ from: at(a) + lat, to: at(b), every: every * 1.3, side: 'left', lat, kinds, scale: [0.7, 0.95], jitter: 1.4 });
+    // Right up to the walls, unlike the rest of the planting.
+    kit.scatter({ from: at(2150), to: at(2430), count: 90, side: 'left', near: 6.5, far: 30, among: true, kinds: ['rain_tree', 'neem', 'kadam', 'gulmohar', 'shrub'], scale: [0.9, 1.3] });
+    kit.scatter({ from: at(5060), to: at(5640), count: 150, side: 'right', near: 7, far: 40, kinds: ['coconut', 'rain_tree', 'date_palm', 'neem', 'coconut', 'royal_palm'], scale: [1.15, 1.6] });
+    kit.scatter({ from: at(5060), to: at(5500), count: 80, side: 'left', near: 18, far: 60, kinds: ['rain_tree', 'coconut', 'neem', 'kadam'], scale: [1.1, 1.5] });
+    // A plantation that hides everything behind it, and the feathery dark trees beyond the canal.
+    kit.scatter({ from: at(1555), to: at(1775), count: 210, side: 'left', near: 6.5, far: 34, kinds: ['rain_tree', 'neem', 'debdaru', 'kadam', 'rain_tree2', 'shrub'], scale: [1, 1.45] });
+    kit.scatter({ from: at(4110), to: at(4290), count: 70, side: 'left', near: 9, far: 60, kinds: ['debdaru', 'debdaru', 'shrub'], scale: [0.9, 1.5] });
+    kit.scatter({ from: at(4430), to: at(4620), count: 90, side: 'right', near: 6.5, far: 30, kinds: ['rain_tree', 'kadam', 'coconut', 'neem', 'royal_palm'], scale: [1, 1.35] });
+    kit.parks(map.parks, shade);
+    kit.meadow(0, L);
+    kit.potholes = roadWear(kit, 8, L - 10);
+    kit.finish({ rooftopNames: ROOFTOP_NAMES });
+
+    return { setStartLights };
+  },
+};

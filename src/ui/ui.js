@@ -1,0 +1,264 @@
+// DOM side of the game: menu, HUD, pause and finish sheets.
+
+import { RouteMap } from './routeMap.js';
+import { PAINTS } from '../vehicle/carModel.js';
+import { SIGN_FONT } from '../world/textures.js';
+
+const $ = (id) => document.getElementById(id);
+
+export const formatTime = (t) => {
+  const c = Math.floor(t * 100 + 1e-6);
+  return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;
+};
+const formatDelta = (d) => `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`;
+
+export class UI {
+  constructor() {
+    for (const id of ['hud', 'pad', 'menu', 'pause', 'finish', 'rotate', 'loading', 'time', 'speed', 'gear', 'tach', 'nitro', 'percent', 'routeFill', 'split', 'drift', 'toast', 'count', 'rushEdge', 'btnMute']) this[id] = $(id);
+    this.timers = {};
+    this.shown = {};
+  }
+
+  loading_(text, f) {
+    $('loadText').textContent = text;
+    $('loadFill').style.clipPath = `inset(0 ${(1 - f) * 100}% 0 0)`;
+  }
+
+  setTrack(track) {
+    const { def } = track;
+    $('mapName').textContent = def.name;
+    $('mapVia').textContent = def.via;
+    $('mapKm').textContent = `${((track.finishS - track.startS) / 1000).toFixed(1)} km`;
+    document.querySelector('.map-no').textContent = `Map ${def.number}`;
+    this.preview = new RouteMap($('mapPreview'), track, { line: '#f4f7fa', width: 15, labels: SIGN_FONT, pad: 44 });
+    this.mini = new RouteMap($('minimap'), track, { line: '#f4f7fa', casing: 'rgba(12,22,46,.75)', width: 11, pad: 30 });
+    $('routePins').innerHTML = '';
+    this.pins = track.checkpoints.map((c) => {
+      const i = document.createElement('i');
+      i.style.left = `${track.progress(c.s) * 100}%`;
+      $('routePins').append(i);
+      return i;
+    });
+  }
+
+  /** Colours the little car by what has happened to each side of it. */
+  damage(d) {
+    for (const k of ['front', 'rear', 'left', 'right']) {
+      const v = d[k];
+      $(`dmg-${k}`).setAttribute('class', v < 0.04 ? '' : v < 0.35 ? 'light' : v < 0.7 ? 'mid' : 'bad');
+    }
+    $('dmgText').textContent = d.total < 0.02 ? '' : `Damage ${Math.round(d.total * 100)}%`;
+  }
+
+  /** Builds a segmented control. */
+  segment(id, options, value, onChange) {
+    const root = $(id);
+    root.innerHTML = '';
+    for (const [key, label] of options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.dataset.key = key;
+      b.setAttribute('aria-pressed', String(key === value));
+      b.onclick = () => {
+        for (const x of root.children) x.setAttribute('aria-pressed', String(x === b));
+        onChange(key);
+      };
+      root.append(b);
+    }
+  }
+
+  press(id, key) {
+    for (const x of $(id).children) x.setAttribute('aria-pressed', String(x.dataset.key === key));
+  }
+
+  paints(value, onChange) {
+    const root = $('optPaint');
+    root.innerHTML = '';
+    for (const p of PAINTS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.style.background = p.color;
+      b.setAttribute('aria-label', p.name);
+      b.title = p.name;
+      b.setAttribute('aria-pressed', String(p.id === value));
+      b.onclick = () => {
+        for (const x of root.children) x.setAttribute('aria-pressed', String(x === b));
+        onChange(p.id);
+      };
+      root.append(b);
+    }
+  }
+
+  setBest(best) {
+    $('mapBest').textContent = best ? formatTime(best.time) : 'Not set';
+    $('bestLine').textContent = best ? `Best ${formatTime(best.time)}` : '';
+  }
+
+  /** screen: 'menu' | 'race' | 'pause' | 'finish' */
+  show(screen, touch) {
+    this.menu.hidden = screen !== 'menu';
+    this.pause.hidden = screen !== 'pause';
+    this.finish.hidden = screen !== 'finish';
+    this.hud.hidden = screen === 'menu' || screen === 'finish';
+    this.pad.hidden = !(touch && screen === 'race') || this.padded;
+    this.screen = screen;
+    if (this.padded) this.focusFirst();
+  }
+
+  /** A controller was plugged in or pulled out. sony: its buttons carry shapes instead of letters. */
+  controller(on, sony, touch) {
+    this.padded = on;
+    document.body.classList.toggle('padded', on);
+    $('boardKeys').hidden = on;
+    const hint = $('padKeys');
+    hint.hidden = !on;
+    this.pad.hidden = !(touch && this.screen === 'race') || on;
+    if (!on) return;
+    const [gas, brake, nitro, drift, lights, camera, horn, pause] = sony ? ['R2', 'L2', 'Cross', 'Circle', 'Square', 'Triangle', 'L1', 'Options'] : ['RT', 'LT', 'A', 'B', 'X', 'Y', 'LB', 'Menu'];
+    hint.innerHTML = [['Left stick', 'steer'], [gas, 'gas'], [brake, 'brake'], [drift, 'drift'], [nitro, 'nitro'], [camera, 'camera'], [lights, 'lights'], [horn, 'horn'], ['D-pad', 'indicators'], [pause, 'pause']].map(([k, v]) => `<kbd>${k}</kbd> ${v}`).join(', ');
+    this.focusFirst();
+  }
+
+  get sheet() {
+    return [this.pause, this.finish, this.menu].find((e) => !e.hidden);
+  }
+
+  focusFirst() {
+    const { sheet } = this;
+    if (sheet) (sheet.querySelector('#btnRace, .primary') || sheet.querySelector('button'))?.focus();
+  }
+
+  /** Moves the focus to the nearest button in a direction, for controllers. */
+  move(dx, dy) {
+    const { sheet } = this;
+    if (!sheet) return;
+    const at = document.activeElement;
+    if (!sheet.contains(at) || at.tagName !== 'BUTTON') return this.focusFirst();
+    const a = at.getBoundingClientRect();
+    const mid = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+    const [ax, ay] = mid(a);
+    let best = null;
+    let least = Infinity;
+    for (const b of sheet.querySelectorAll('button')) {
+      if (b === at || !b.offsetParent) continue;
+      const r = b.getBoundingClientRect();
+      const [bx, by] = mid(r);
+      const along = dx ? (bx - ax) * dx : (by - ay) * dy;
+      if (along < 4) continue;
+      // Up and down: rows overlap sideways, so distance to the button's nearest edge counts, not to its middle.
+      const aside = dx ? Math.abs(by - ay) : Math.max(0, r.left - ax, ax - r.right);
+      if (dx && aside > a.height) continue;
+      const d = along + aside * 2.5;
+      if (d < least) [least, best] = [d, b];
+    }
+    best?.focus();
+    best?.scrollIntoView({ block: 'nearest' });
+  }
+
+  accept() {
+    const at = document.activeElement;
+    if (this.sheet?.contains(at) && at.tagName === 'BUTTON') at.click();
+    else this.focusFirst();
+  }
+
+  resetRace() {
+    for (const p of this.pins) p.classList.remove('done');
+    for (const id of ['split', 'drift', 'toast']) this[id].classList.remove('on');
+    this.count.textContent = '';
+    this.shown = {};
+  }
+
+  /** Writes only what changed: DOM writes are the expensive part on phones. */
+  #set(key, value, write) {
+    if (this.shown[key] === value) return;
+    this.shown[key] = value;
+    write(value);
+  }
+
+  update({ time, car, progress, driftRun }) {
+    this.#set('time', formatTime(time), (v) => (this.time.textContent = v));
+    this.#set('speed', Math.round(Math.abs(car.speed) * 3.6), (v) => (this.speed.textContent = v));
+    this.#set('gear', car.vf < -0.5 ? 'R' : car.gear, (v) => (this.gear.textContent = v));
+    this.#set('hot', car.rpm > 0.93, (v) => this.gear.classList.toggle('hot', v));
+    this.#set('rpm', Math.round((1 - car.rpm) * 100), (v) => (this.tach.style.clipPath = `inset(0 ${v}% 0 0)`));
+    this.#set('nitro', Math.round((1 - car.nitro) * 200) / 2, (v) => (this.nitro.style.clipPath = `inset(0 ${v}% 0 0)`));
+    this.#set('burn', car.nitroOn, (v) => this.nitro.classList.toggle('burn', v));
+    this.#set('edge', car.nitroOn ? 1 : 0, (v) => {
+      this.rushEdge.style.transition = 'opacity .25s';
+      this.rushEdge.style.opacity = v;
+    });
+    this.#set('pct', Math.floor(progress * 100), (v) => (this.percent.textContent = `${v}%`));
+    this.#set('fill', Math.round((1 - progress) * 1000) / 10, (v) => (this.routeFill.style.clipPath = `inset(0 ${v}% 0 0 round 5px)`));
+    if (driftRun > 40) {
+      this.#set('drift', Math.round(driftRun / 10) * 10, (v) => (this.drift.textContent = `Drift ${v}`));
+      this.#flash('drift', 700);
+    }
+    this.mini.draw(car);
+  }
+
+  #flash(id, ms) {
+    this[id].classList.add('on');
+    clearTimeout(this.timers[id]);
+    this.timers[id] = setTimeout(() => this[id].classList.remove('on'), ms);
+  }
+
+  driftResult(points) {
+    this.drift.textContent = `Drift +${points}`;
+    this.shown.drift = null;
+    this.#flash('drift', 1300);
+  }
+
+  notify(text, ms = 1100) {
+    this.toast.textContent = text;
+    this.#flash('toast', ms);
+  }
+
+  /** Something the crowd calls out, at a place on the screen (0..1). */
+  shout(text, x, y) {
+    const b = document.createElement('b');
+    b.textContent = text;
+    b.style.left = `${(Math.min(0.88, Math.max(0.12, x)) * 100).toFixed(1)}%`;
+    b.style.top = `${(Math.min(0.7, Math.max(0.16, y)) * 100).toFixed(1)}%`;
+    b.onanimationend = () => b.remove();
+    const box = document.getElementById('shouts');
+    const others = [...box.children];
+    box.append(b);
+    // A new call takes the place of an older one that it would be written across.
+    for (const o of others) {
+      const wide = (o.offsetWidth + b.offsetWidth) / 2 + 12;
+      if (Math.abs(o.offsetLeft - b.offsetLeft) < wide && Math.abs(o.offsetTop - b.offsetTop) < b.offsetHeight + 30) o.remove();
+    }
+  }
+
+  checkpoint(index, name, time, delta) {
+    this.pins[index]?.classList.add('done');
+    const d = delta == null ? '' : `<span class="${delta < 0 ? 'ahead' : 'behind'}">${formatDelta(delta)}</span>`;
+    this.split.innerHTML = `${name}<b class="num">${formatTime(time)} ${d}</b>`;
+    this.#flash('split', 4200);
+  }
+
+  countdown(text) {
+    this.count.textContent = text;
+    this.count.classList.remove('pop');
+    void this.count.offsetWidth; // restart the animation
+    this.count.classList.add('pop');
+  }
+
+  results({ time, best, previous, isBest, splits, topSpeed, drift, finishName, damage, broken, bill }) {
+    $('finishTitle').textContent = `You reached ${finishName}`;
+    $('finalTime').textContent = formatTime(time);
+    $('finalNote').textContent = isBest
+      ? previous ? `New best time, ${(previous - time).toFixed(2)} s faster than before` : 'First time on the board. Now beat it.'
+      : `${(time - best).toFixed(2)} s off your best`;
+    $('finalSplits').innerHTML = splits
+      .map((s) => `<tr><td>${s.name}</td><td>${formatTime(s.time)}</td><td class="${s.delta < 0 ? 'ahead' : 'behind'}">${s.delta == null ? '' : formatDelta(s.delta)}</td></tr>`)
+      .join('');
+    $('finalTop').textContent = `${Math.round(topSpeed * 3.6)} km/h`;
+    $('finalDrift').textContent = Math.round(drift).toLocaleString('en-IN');
+    $('finalBest').textContent = formatTime(best);
+    $('finalDamage').textContent = `${Math.round(damage * 100)}%`;
+    $('finalBroken').textContent = broken;
+    $('finalBill').textContent = `₹${bill.toLocaleString('en-IN')}`;
+  }
+}
