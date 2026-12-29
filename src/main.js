@@ -466,6 +466,7 @@ class Game {
     }
     document.getElementById('shouts').textContent = '';
     ui.resetRace();
+    ui.update({ time: 0, car: phys, progress: 0, driftRun: 0 }); // or the next race would open with these numbers
     this.toMenu();
     ui.loading.style.opacity = '';
     this.view.frames.length = this.view.costs.length = 0;
