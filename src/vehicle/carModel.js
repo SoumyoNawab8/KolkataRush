@@ -8,7 +8,7 @@ import { weather } from '../world/shading.js';
 import { textPanel } from '../world/textures.js';
 import { buildBody } from './bodywork.js';
 import { detailPaint, rest, wheelParts } from './carDetail.js';
-import { Panels } from './damage.js';
+import { char, Panels } from './damage.js';
 
 export const PAINTS = [
   { id: 'taxi', name: 'Taxi yellow', color: '#e3a800' },
@@ -336,7 +336,7 @@ export class CarModel {
 
   /** Lamps follow the state of the car; call after every blow and after a repair. */
   setDamage(d) {
-    this.ok = { headL: d.headL, headR: d.headR, tailL: d.tailL, tailR: d.tailR };
+    this.ok = { headL: d.headL, headR: d.headR, tailL: d.tailL, tailR: d.tailR, tailmid: !d.burnt };
     if (this.lit) this.setLights(...this.lit);
     this.tailFlares[0].visible = d.tailL;
     this.tailFlares[1].visible = d.tailR;
@@ -361,14 +361,26 @@ export class CarModel {
     return { mesh, half: half.toArray() };
   }
 
+  /** Fire has had it: black all over, one front wheel gone. */
+  burn() {
+    this.burnt = true;
+    this.paint.color.set('#0d0c0b');
+    char(this.paint, true);
+    this.wheels[0].pivot.visible = false;
+    for (const [x, y, z] of [[0.5, 0.8, 1.9], [-0.6, 0.7, 1.2], [0.7, 0.8, -0.3], [-0.5, 0.9, -1.6], [0.3, 1.1, -0.6]]) this.panels.dent(x, y, z, 0.75);
+  }
+
   repair() {
+    if (this.burnt) char(this.paint, false);
+    this.burnt = false;
+    this.wheels[0].pivot.visible = true;
     for (const m of Object.values(this.loose)) m.visible = true;
     this.panels.restore();
   }
 
   setQuality(q) {
     for (const m of this.shiny) {
-      m.clearcoat = q.clearcoat ? 1 : 0;
+      m.clearcoat = q.clearcoat ? (this.burnt && m === this.paint ? 0.02 : 1) : 0;
       m.needsUpdate = true;
     }
   }
@@ -381,10 +393,12 @@ export class CarModel {
   /** state is an interpolated snapshot of the physics. */
   update(state, dt, blink = 0) {
     const { root, body } = this;
-    root.position.set(state.x, state.y, state.z);
+    root.position.set(state.x, state.y + (state.lift || 0), state.z);
     root.rotation.set(0, 0, 0);
     root.rotateY(state.heading);
-    root.rotateX(-Math.atan(state.slope));
+    root.rotateX(-Math.atan(state.slope) + (state.tumble || 0));
+    if (state.lean) root.rotateZ(state.lean);
+    this.contact.visible = !(state.lift > 0.02);
     body.rotation.set(state.pitch, 0, state.roll);
     body.position.y = state.heave;
     for (const w of this.wheels) {

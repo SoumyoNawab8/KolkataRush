@@ -5,9 +5,10 @@
 // Road centre-lines, the metro line, building footprints, water and parks come from OpenStreetMap
 // (see tools/map/build_map.py). Positions are metres from the gate, x east and z south.
 
-import { SEEN, UNMAPPED } from './data/street-view.js';
+import { SEEN, UNMAPPED, UNMAPPED_AT } from './data/street-view.js';
 import { biswaBanglaGate, ecoParkGate, finishArch, startGantry, technopolis } from '../world/landmarks.js';
 import { conventionCentre, frameOffice, hoardings, metroWorks, nazrulTirtha, overDeck, powerLine, ribbonOffice, siteFence, skywalk, steelFlyover, streetSigns } from '../world/places.js';
+import { citySquare, concreteFrame, cornerDrum, fillingStation, gateGarden, policeCabin, rainbowFence, vivekaTirtha, wayPylon } from '../world/townPlaces.js';
 import { roadWear } from '../world/roadWear.js';
 import { streetLife } from '../world/streetLife.js';
 import { GROUND_Y } from '../world/kit.js';
@@ -94,6 +95,16 @@ export default {
     kit.place('fin_tower', fin.x, GROUND_Y, fin.z, fin.heading - Math.PI / 2, at(1290));
     kit.block(fin.x, fin.z, 26);
 
+    vivekaTirtha(kit, 78, -1623);
+    concreteFrame(kit, 183, -876);
+    cornerDrum(kit, 337, -698);
+    policeCabin(kit, 235, -648);
+    gateGarden(kit, [62, -93], [54, -101], [at(2318), at(2388), -track.half - 11]);
+    wayPylon(kit, -280, -83);
+    const cycles = citySquare(kit, { tower: [-1323, -330], letters: [-1433, -316], gate: [-1303, -297], dock: [-1326, -295], boards: [at(3812), at(3972), 46] });
+    fillingStation(kit, -1598, -351);
+    rainbowFence(kit, at(4300), at(4386), 45);
+
     // Metro: Orange Line along the whole route, Green Line crossing beyond Technopolis.
     // It climbs over the steel flyover and drops to the Convention Centre platforms.
     const ramp = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a))) ** 2 * (3 - 2 * Math.min(1, Math.max(0, (v - a) / (b - a))));
@@ -127,9 +138,11 @@ export default {
       const q = at(s);
       if (q > S + 40 && Math.abs(q - F) > 40 && q < L - 30) kit.junction(q);
     }
+    // Bus stops of OpenStreetMap, and the ones that only Google Maps shows.
     for (const [s, side] of map.stops) if (s > 60) kit.busStop(at(s), side === 'L' ? 'left' : 'right');
-    for (const s of [1010, 1960, 3180, 3420]) kit.busStop(at(s), 'left');
-    for (const s of [1240, 1830, 2900]) kit.busStop(at(s), 'right');
+    for (const s of [642, 789, 1177, 1833, 2558, 3567, 5782]) kit.busStop(at(s), 'left');
+    for (const s of [1220, 2520, 2947, 3443, 5700]) kit.busStop(at(s), 'right');
+    kit.inst.add('bus_shelter', kit.matrix(at(3734), 43.6, { y: GROUND_Y + 0.12, yaw: Math.PI / 2 }), at(3734)); // on the service road, below the flyover
     kit.highwaySign(at(880), [
       { bn: 'বিশ্ব বাংলা গেট', en: 'Biswa Bangla Gate', arrow: 'up' },
       { bn: 'সল্টলেক সেক্টর ৫', en: 'Salt Lake Sector V', km: '5 km' },
@@ -186,10 +199,17 @@ export default {
       b.look = { ...more, tint };
     }
     const extra = UNMAPPED.map(([ref, lat, w, d, floors, style, tint, more]) => kit.plot(at(ref), lat, w, d, floors, style, { ...more, tint }));
+    for (const on of UNMAPPED_AT) extra.push(Object.assign([0, 0, 0, on[0] * 10, on[1] * 10], { s: track.P.project(on[0], on[1]).s, look: { on: [on] } }));
     kit.footprints([...map.buildings, ...extra], { signs: ROOFTOP_NAMES.length });
     kit.distant(map.far);
 
     streetLife(kit, 20, L - 40);
+    for (const [p, dock] of cycles) kit.place('bicycle', p.x, p.y, p.z, dock.yaw, dock.s);
+    // Autos waiting for passengers by the garden before the gate.
+    for (let i = 0; i < 6; i++) {
+      const p = track.P.at(at(2330) + i * 4.4, -track.half - 6.4 - (i % 2) * 0.5);
+      if (!kit.isBlocked(p.x, p.z, 1)) kit.place('parked_auto', p.x, GROUND_Y + 0.1, p.z, p.heading + Math.PI + 0.04 * (i % 3), at(2330));
+    }
 
     // Crowds where people would gather, small knots of them in between, and somebody at every tea stall.
     const { crowd } = kit;

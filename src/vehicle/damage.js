@@ -3,6 +3,9 @@
 
 import * as THREE from 'three';
 
+/** How much of the car a blow of the given force (0..1) uses up: scrapes hardly count, a few real crashes are the end of it. */
+export const wear = (force) => 0.1 * force ** 1.7;
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Damage {
@@ -11,12 +14,12 @@ export class Damage {
   }
 
   reset() {
-    Object.assign(this, { front: 0, rear: 0, left: 0, right: 0, headL: true, headR: true, tailL: true, tailR: true, wing: true, mirrorL: true, mirrorR: true, crack: 0, hits: 0 });
+    Object.assign(this, { front: 0, rear: 0, left: 0, right: 0, headL: true, headR: true, tailL: true, tailR: true, wing: true, mirrorL: true, mirrorR: true, crack: 0, hits: 0, strain: 0, burnt: false });
   }
 
-  /** 0 as new, 1 a wreck that still limps on. */
+  /** 0 as new. At 1 the car is finished: it catches fire and blows up. */
   get total() {
-    return clamp(this.front * 0.36 + this.rear * 0.28 + (this.left + this.right) * 0.26, 0, 1);
+    return Math.min(1, this.strain);
   }
 
   get power() {
@@ -38,6 +41,7 @@ export class Damage {
     const force = clamp((impact - 2.4) / 27, 0, 1) ** 1.15; // a scrape costs little, a crash a lot
     if (force <= 0) return 0;
     this.hits++;
+    this.strain += wear(force);
     const end = clamp((Math.abs(z) - 0.9) / 1.2, 0, 1);
     const flank = clamp(Math.abs(x) / 0.9, 0, 1) * (1 - end * 0.6);
     const add = (k, v) => (this[k] = Math.min(1, this[k] + v));
@@ -53,6 +57,14 @@ export class Damage {
     if (force > 0.22 && z > -0.5) this.crack = Math.min(1, this.crack + force * 0.9);
     return force;
   }
+}
+
+/** Soot: what fire leaves of a car's paint. Call with false to have it as new. */
+export function char(paint, on) {
+  paint.userData.fresh ??= { roughness: paint.roughness, metalness: paint.metalness, clearcoatRoughness: paint.clearcoatRoughness, envMapIntensity: paint.envMapIntensity };
+  Object.assign(paint, on ? { roughness: 0.96, metalness: 0, clearcoatRoughness: 1, envMapIntensity: 0.25 } : paint.userData.fresh);
+  // Never quite zero while there was any: that would call for another shader.
+  if (paint.clearcoat > 0) paint.clearcoat = on ? 0.02 : 1;
 }
 
 /** Dents a set of meshes in place, and can put them back as they were. */

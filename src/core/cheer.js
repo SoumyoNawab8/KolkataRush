@@ -2,7 +2,7 @@
 // applause is made in code.
 
 import { clips } from './cheer.data.js';
-import { PHRASES } from './cheer.phrases.js';
+import { moodOf, PHRASES } from './cheer.phrases.js';
 
 const between = (a, b) => a + Math.random() * (b - a);
 
@@ -78,14 +78,15 @@ async function applause(ctx) {
 /** Prepares every sound of the crowd, a little at a time so that nothing stutters. A clip that will not play is left out. */
 export async function crowdVoices(ctx) {
   const claps = await applause(ctx);
-  const calls = PHRASES.map((text) => ({ text, takes: [] }));
+  const calls = PHRASES.map((text, i) => ({ text, mood: moodOf(i), takes: [] }));
   for (const [phrase, , data] of clips) {
     const take = await decode(ctx, data).catch(() => null);
     if (take) calls[phrase]?.takes.push(take);
     await rest();
   }
   const all = calls.flatMap((c) => c.takes);
-  return { calls: all.length ? calls.filter((c) => c.takes.length) : calls, claps, babble: all.length ? await babble(ctx, all) : null };
+  return { calls: calls.filter((c) => c.takes.length || c.mood !== 'cheer' || !all.length), // jokes without a recording are still written on the screen
+    claps, babble: all.length ? await babble(ctx, all) : null };
 }
 
 /** The way from a studio microphone to the far pavement: no boom, some bite, a throat that strains, walls that answer. */
@@ -112,8 +113,8 @@ export function street(ctx, to) {
 }
 
 /** Several people call the same thing, almost together: one or two near, the rest behind. Returns how long it takes. */
-export function shout(ctx, to, takes) {
-  const people = takes.slice().sort(() => Math.random() - 0.5).slice(0, 3 + Math.floor(Math.random() * 4));
+export function shout(ctx, to, takes, count = 3 + Math.floor(Math.random() * 4)) {
+  const people = takes.slice().sort(() => Math.random() - 0.5).slice(0, count);
   let end = 0;
   people.forEach((buffer, i) => {
     const s = ctx.createBufferSource();

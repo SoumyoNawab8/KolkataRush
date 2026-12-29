@@ -66,7 +66,7 @@ button {
 #menu {
   display: grid;
   grid-template-columns: minmax(380px, 460px) 1fr;
-  grid-template-rows: auto auto auto 1fr;
+  grid-template-rows: repeat(4, auto);
   align-content: center;
   gap: 20px;
   padding: calc(28px + var(--st)) calc(40px + var(--sr)) calc(28px + var(--sb)) calc(48px + var(--sl));
@@ -132,6 +132,7 @@ fieldset > legend { grid-column: 1; }
 #btnRace::after { content: ''; position: absolute; inset: auto 0 0; height: 10px; background: var(--stripes); }
 #btnRace:hover, .primary:hover { background: #ffca2e; }
 #btnRace:active, .primary:active { transform: translateY(2px); }
+.go { display: grid; gap: 14px; }
 .keys { font-size: 15px; opacity: .92; }
 .credit { font-size: 12px; opacity: .7; }
 kbd { font: inherit; font-weight: 700; color: var(--taxi); }
@@ -204,10 +205,9 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
 .inside #split { margin: 0 0 10px; }
 .inside #bestLine { order: -1; }
 .inside #place { margin: 0 0 10px; }
-/* On a phone the thumbs are there, so it goes in the middle under the route bar instead. */
-.inside.touch .clock { top: calc(42px + var(--st)); bottom: auto; left: 50%; transform: translateX(-50%); display: block; text-align: center; white-space: nowrap; }
-.inside.touch #split { margin: 4px 0 0; }
-.inside.touch #place { justify-content: center; margin: 0 0 4px; }
+/* On a phone the thumbs are there: it goes between them and the mirror instead. */
+.inside.touch .clock { top: 31%; bottom: auto; display: block; }
+.inside.touch #place { margin: 0 0 5px; }
 .inside.touch #place span { display: none; }
 
 #drift { position: absolute; top: 21%; left: 50%; transform: translateX(-50%); font-size: 32px; font-weight: 700; color: var(--taxi); opacity: 0; transition: opacity .2s; white-space: nowrap; }
@@ -248,14 +248,23 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
 .pedals .drift { --d: clamp(60px, 18vh, 82px); right: calc(26px + var(--sr) + clamp(66px, 22vh, 100px)); bottom: calc(30px + var(--sb) + clamp(62px, 19vh, 86px)); }
 .pedals .nitro { --d: clamp(60px, 18vh, 82px); right: calc(18px + var(--sr)); bottom: calc(32px + var(--sb) + clamp(78px, 25vh, 112px)); border-color: var(--taxi); }
 
-.touch .dash { right: auto; left: 50%; bottom: calc(12px + var(--sb)); width: 190px; transform: translateX(-50%); }
-.touch #speed { font-size: 62px; min-width: 104px; }
-.touch #gear { width: 34px; height: 38px; line-height: 40px; font-size: 25px; }
-.touch .gauge { margin-top: 6px; height: 9px; }
-.touch .gauge.nitro { height: 8px; }
-.touch .gauge-label, .touch .keys:not(.pads) { display: none; }
-.touch .state { justify-content: center; margin-bottom: 4px; font-size: 14px; }
-.touch .wreck { scale: .64; margin: -10px 0; }
+/* On a phone the instruments sit low between the thumbs, clear of the car and the road ahead. */
+.touch .dash { right: auto; left: 50%; bottom: calc(10px + var(--sb)); width: 176px; transform: translateX(-50%); }
+.touch .readout { gap: 6px; }
+.touch #speed { font-size: 46px; min-width: 78px; }
+.touch .unit { font-size: 14px; }
+.touch #gear { width: 27px; height: 31px; line-height: 32px; font-size: 20px; border-radius: 5px; }
+.touch .gauge { margin-top: 5px; height: 8px; }
+.touch .gauge.nitro { height: 7px; }
+.touch .gauge-label, .touch .keys:not(.pads), .touch #dmgText span { display: none; }
+.touch .state { position: absolute; left: 100%; bottom: 0; margin: 0 0 0 9px; flex-direction: column; gap: 3px; font-size: 13px; }
+.touch .wreck { width: 15px; height: 42px; margin: 0; }
+.touch .wreck i { zoom: .75; }
+.touch #btnMute { display: none; } /* it is on the pause sheet */
+.touch #split { position: fixed; top: calc(38px + var(--st)); left: 50%; margin: 0; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+.touch #split b { display: inline; margin-left: 8px; }
+.touch #toast { top: 24%; }
+.touch #drift { top: 33%; }
 
 /* ------------------------------------------------------------------ sheets */
 
@@ -267,8 +276,9 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
 .card button { min-height: 50px; padding: 0 20px; border-radius: 10px; font-size: 19px; }
 .card button:not(.primary) { background: rgba(244, 247, 250, .13); }
 .card button:not(.primary):hover { background: rgba(244, 247, 250, .22); }
-#finalTime { font-size: 82px; font-weight: 700; line-height: .95; color: var(--taxi); letter-spacing: -.02em; }
-#finalNote { font-size: 18px; }
+.big { font-size: 82px; font-weight: 700; line-height: .95; color: var(--taxi); letter-spacing: -.02em; }
+#finalNote, #overNote { font-size: 18px; }
+#overJoke { font-size: 20px; font-weight: 700; }
 #finish table { width: 100%; border-collapse: collapse; font-size: 18px; }
 #finish td { padding: 5px 0; border-top: 1px solid rgba(244, 247, 250, .2); }
 #finish td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
@@ -294,45 +304,58 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
 /* ------------------------------------------------------------------ small and short screens */
 
 @media (max-height: 560px) {
-  .stats { grid-template-columns: repeat(6, auto); gap: 6px 18px; }
+  .stats { grid-template-columns: repeat(6, auto); gap: 6px 14px; }
+  .stats dt { font-size: 13px; }
   .stats dd { font-size: 17px; }
   #menu {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
-    grid-template-rows: auto 1fr;
-    align-content: stretch;
-    gap: 10px 24px;
-    padding: calc(12px + var(--st)) calc(20px + var(--sr)) calc(12px + var(--sb)) calc(20px + var(--sl));
-    background: linear-gradient(90deg, rgba(12, 22, 46, .8), rgba(12, 22, 46, .66));
+    /* Where and go on the left, everything that can be set on the right. Nothing has to be scrolled to. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-rows: auto auto auto;
+    align-content: center;
+    gap: clamp(6px, 2.6vh, 12px) clamp(16px, 3vw, 32px);
+    padding: calc(10px + var(--st)) calc(20px + var(--sr)) calc(8px + var(--sb)) calc(20px + var(--sl));
+    background: linear-gradient(90deg, rgba(12, 22, 46, .82), rgba(12, 22, 46, .5) 45%, rgba(12, 22, 46, .72));
   }
-  #menu h1 { grid-column: 1 / -1; font-size: 38px; }
-  .sign { grid-row: 2; align-self: start; grid-template-columns: 112px 1fr; gap: 12px; padding: 14px; }
-  .sign canvas { width: 112px; height: 112px; }
-  .sign h2 { font-size: 20px; }
-  .sign p { font-size: 15px; }
-  .sign dl { gap: 16px; margin-top: 8px; }
+  #menu h1 { font-size: clamp(30px, 10vh, 42px); }
+  .sign { grid-template-columns: clamp(76px, 25vh, 112px) 1fr; gap: 10px; padding: clamp(10px, 3vh, 14px); }
+  .sign canvas { width: 100%; height: auto; }
+  .sign h2 { font-size: clamp(16px, 5vh, 20px); }
+  .sign p { font-size: 14px; }
+  .sign .map-no { margin-bottom: 4px; }
+  .sign dl { gap: 16px; margin-top: 5px; }
+  .sign dt { font-size: 12px; }
   dd { font-size: 17px; }
-  #menu .options { grid-column: 2; grid-row: 2; align-content: start; gap: 9px; }
-  fieldset { grid-template-columns: 90px minmax(0, 1fr); }
-  .seg button { min-height: 34px; padding: 0 6px; font-size: 14px; }
-  #optWeather button { flex: 1 1 22%; min-height: 28px; }
+  #menu .options { grid-column: 2; grid-row: 1 / 4; align-self: center; gap: clamp(7px, 3vh, 14px); }
+  fieldset { grid-template-columns: 78px minmax(0, 1fr); }
+  legend { font-size: 14px; }
+  .seg button { min-height: clamp(32px, 9.6vh, 40px); padding: 0 5px; font-size: 14px; }
+  #optWeather button { flex: 1 1 auto; min-height: clamp(30px, 8.6vh, 36px); padding: 0 9px; }
+  .paints { gap: 10px; }
   .paints button { width: 36px; height: 36px; }
-  #btnRace { min-height: 60px; font-size: 29px; }
+  .go { gap: 5px; }
+  #btnRace { min-height: clamp(50px, 16vh, 64px); margin: 0; font-size: clamp(24px, 7.6vh, 31px); }
+  .credit { font-size: 10px; }
+  #optQuality { flex-wrap: wrap; }
+  #shouts b { max-width: 62vw; font-size: 19px; white-space: normal; text-align: center; }
   .keys:not(.pads) { display: none; }
+  .keys.pads { font-size: 12px; }
 
-  #time { font-size: 32px; }
-  #bestLine { font-size: 14px; }
+  #time { font-size: 28px; }
+  #bestLine { margin-top: 2px; font-size: 13px; }
   #place { margin-bottom: 5px; }
-  #place b { font-size: 42px; }
-  #place small { font-size: 19px; }
-  #place span { font-size: 14px; margin-left: 8px; }
+  #place b { font-size: 38px; }
+  #place small { font-size: 18px; }
+  #place span { font-size: 13px; margin-left: 7px; }
   #split { font-size: 15px; margin-top: 6px; }
-  #split b { font-size: 18px; }
+  #split b { font-size: 17px; }
   .clock { top: calc(10px + var(--st)); left: calc(18px + var(--sl)); }
-  .route { top: calc(16px + var(--st)); width: 36vw; }
+  .route { top: calc(12px + var(--st)); width: min(36vw, 100vw - 390px); gap: 8px; }
+  #percent { width: 34px; font-size: 16px; }
+  .route-line { height: 7px; }
+  #routePins i { width: 12px; height: 12px; margin: -6px; border-width: 2px; }
   .corner { top: calc(8px + var(--st)); right: calc(12px + var(--sr)); gap: 8px; }
-  #minimap { width: 104px; height: 104px; }
-  .tools { flex-direction: row; }
-  .tools button { width: 38px; height: 38px; }
+  #minimap { width: 100px; height: 100px; }
+  .tools button { width: 42px; height: 42px; }
   .tools svg { width: 20px; height: 20px; }
   #drift { font-size: 24px; }
   #toast { font-size: 18px; }
@@ -340,8 +363,28 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   .card { padding: 16px 22px 18px; gap: 8px; }
   .card h2 { font-size: 22px; }
   .card button { min-height: 44px; }
-  #finalTime { font-size: 52px; }
+  /* The headline and the big figure share the top of the wide sheets. */
+  .card.wide { grid-template-columns: 1fr auto; column-gap: 24px; }
+  .card.wide > * { grid-column: 1 / -1; }
+  .card.wide h2, .card.wide h2 ~ p { grid-column: 1; }
+  .card.wide h2 { align-self: end; }
+  .card.wide .big { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+  .card.wide #overJoke { grid-column: 1 / -1; font-size: 17px; }
+  .sheet { padding: 8px 16px; background: rgba(12, 22, 46, .72); }
+  .big { font-size: 48px; }
+  #finalNote, #overNote { font-size: 15px; }
   #finish td { padding: 2px 0; font-size: 16px; }
+}
+@media (max-width: 700px) and (max-height: 560px) {
+  fieldset { grid-template-columns: 62px minmax(0, 1fr); gap: 6px; }
+  legend { font-size: 12px; }
+  .seg button { padding: 0 3px; font-size: 13px; }
+  #optWeather button { padding: 0 6px; }
+  #optQuality button { flex: 1 1 auto; }
+  .paints { gap: 6px; }
+  .paints button { width: 32px; height: 32px; }
+  .touch .dash { width: 146px; }
+  .touch .state { margin-left: 5px; font-size: 12px; }
 }
 @media (max-width: 700px) and (min-height: 561px) {
   #menu { grid-template-columns: 1fr; padding-inline: 20px; }

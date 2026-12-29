@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { WHEEL } from '../vehicle/carModel.js';
 import { Splash } from './splash.js';
 
-const MAX_P = 420;
+const MAX_P = 720;
 const MAX_SKID = 900;
 
 /** One pooled particle system. Smoke is blended, sparks are additive, both in a single draw call. */
@@ -13,21 +13,29 @@ class Particles {
     this.pos = new Float32Array(MAX_P * 3);
     this.col = new Float32Array(MAX_P * 4); // premultiplied rgb + coverage
     this.size = new Float32Array(MAX_P);
+    this.puff = new Float32Array(MAX_P); // 0: a soft disc; above: a torn cloud, turned by that much
     this.list = Array.from({ length: MAX_P }, () => ({ life: 0 }));
     this.next = 0;
     const g = (this.geometry = new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aColor', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aPuff', new THREE.BufferAttribute(this.puff, 1).setUsage(THREE.DynamicDrawUsage));
     this.material = new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex.softDisc }, scale: { value: 800 } },
-      vertexShader: `attribute vec4 aColor; attribute float aSize; uniform float scale; varying vec4 vC;
-        void main(){ vC = aColor; vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = min(420., aSize * scale / -mv.z); gl_Position = projectionMatrix * mv;
+      uniforms: { map: { value: tex.softDisc }, cloud: { value: tex.puff }, scale: { value: 800 } },
+      vertexShader: `attribute vec4 aColor; attribute float aSize, aPuff; uniform float scale; varying vec4 vC; varying float vPuff;
+        void main(){ vC = aColor; vPuff = aPuff; vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = min(900., aSize * scale / -mv.z); gl_Position = projectionMatrix * mv;
           // Depth-test a puff as if it were nearer by its own radius, so the road does not slice it flat.
           vec4 near = projectionMatrix * vec4(mv.xy, min(-.3, mv.z + aSize * .75), 1.);
           gl_Position.z = near.z / near.w * gl_Position.w; }`,
-      fragmentShader: `uniform sampler2D map; varying vec4 vC;
-        void main(){ float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vC * a * a;
+      fragmentShader: `uniform sampler2D map, cloud; varying vec4 vC; varying float vPuff;
+        void main(){
+          if (vPuff > 0.) {
+            vec2 p = gl_PointCoord - .5; float s = sin(vPuff), c = cos(vPuff);
+            vec4 q = texture2D(cloud, vec2(c * p.x - s * p.y, s * p.x + c * p.y) * .98 + .5);
+            // r: how dense, g: light and dark folds. Hot gas keeps its folds, so flames have tongues in them.
+            gl_FragColor = vec4(vC.rgb * (.25 + 1.5 * q.g * q.g), vC.a) * q.r;
+          } else { float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vC * a * a; }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }`,
@@ -44,7 +52,7 @@ class Particles {
   }
 
   emit(o) {
-    Object.assign(this.list[this.next], o, { age: 0 });
+    Object.assign(this.list[this.next], { fire: 0, puff: 0, turn: 0 }, o, { age: 0 });
     this.next = (this.next + 1) % MAX_P;
   }
 
@@ -78,13 +86,16 @@ class Particles {
       this.pos[i * 3 + 1] = p.y;
       this.pos[i * 3 + 2] = p.z;
       const a = p.alpha * (1 - t) * Math.min(1, t * 8);
-      this.col[i * 4] = p.r * a;
-      this.col[i * 4 + 1] = p.gr * a;
-      this.col[i * 4 + 2] = p.b * a;
-      this.col[i * 4 + 3] = a * p.cover;
+      // Burning gas goes from white-hot through orange to soot.
+      const heat = p.fire ? Math.max(0, 1 - t / p.fire) : 0;
+      this.col[i * 4] = (p.r + heat * 4.4) * a;
+      this.col[i * 4 + 1] = (p.gr + heat ** 1.7 * 1.5) * a;
+      this.col[i * 4 + 2] = (p.b + heat ** 4 * 0.35) * a;
+      this.col[i * 4 + 3] = a * p.cover * (1 - heat * 0.15);
+      this.puff[i] = p.puff ? p.puff + p.age * p.turn : 0;
       this.size[i] = p.s0 + (p.s1 - p.s0) * Math.sqrt(t);
     }
-    for (const n of ['position', 'aColor', 'aSize']) this.geometry.attributes[n].needsUpdate = true;
+    for (const n of ['position', 'aColor', 'aSize', 'aPuff']) this.geometry.attributes[n].needsUpdate = true;
   }
 
   clear() {
@@ -178,6 +189,17 @@ export class Effects {
     this.glow = glow;
     this.power = 0;
     this.acc = 0;
+    // What a fire throws on the road around it.
+    this.fires = Array.from({ length: 4 }, () => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: tex.glow, color: 0xff7a1e, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
+      );
+      m.renderOrder = 2;
+      m.visible = false;
+      scene.add(m);
+      return m;
+    });
     this.smokeTint = [0.85, 0.83, 0.82];
     this.wet = 0;
   }
@@ -212,6 +234,61 @@ export class Effects {
       vx: vx * 0.35 + (Math.random() - 0.5), vy: 1.2 + Math.random() * 1.2, vz: vz * 0.35 + (Math.random() - 0.5),
       g: 0.6, drag: 1.1, floor: y - 1, life: 0.9 + Math.random() * 1.1, s0: 0.35, s1: 2.6 + bad * 1.6,
       r: this.smokeTint[0] * k, gr: this.smokeTint[1] * k, b: this.smokeTint[2] * k, alpha: 0.22 + bad * 0.34, cover: 1,
+    });
+  }
+
+  /** A car blows up: a flash, a rolling ball of fire that turns to soot, sparks, and dust driven out along the road. */
+  explode(x, y, z, vx, vz) {
+    const any = (k) => (Math.random() - 0.5) * 2 * k;
+    const emit = (o) => this.particles.emit({ puff: 7 + Math.random() * 6, turn: any(0.9), x, y: y + 0.7, z, vx: 0, vy: 0, vz: 0, g: 0, drag: 1, floor: y, r: 0.02, gr: 0.018, b: 0.016, alpha: 1, cover: 1, ...o });
+    for (let i = 0; i < 2; i++) emit({ life: 0.09 + i * 0.05, s0: 5, s1: 11, r: 9, gr: 6, b: 3, alpha: 0.7, cover: 0, vx, vz });
+    for (let i = 0; i < 110; i++) {
+      const a = Math.random() * 6.283;
+      const up = Math.random();
+      const v = 3 + Math.random() * 9;
+      emit({
+        x: x + any(0.9), y: y + 0.4 + Math.random() * 0.9, z: z + any(0.9),
+        vx: vx * 0.45 + Math.cos(a) * v * (1 - up * 0.6), vy: 1.5 + up * 8.5, vz: vz * 0.45 + Math.sin(a) * v * (1 - up * 0.6),
+        g: -1.5, drag: 2.3, life: 1.3 + Math.random() * 2.4, s0: 1 + Math.random(), s1: 3.4 + Math.random() * 3.4, alpha: 0.95, fire: 0.3 + Math.random() * 0.3,
+      });
+    }
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * 6.283;
+      emit({
+        y: y + 0.25, vx: vx * 0.3 + Math.cos(a) * 17, vy: 0.4 + Math.random() * 0.8, vz: vz * 0.3 + Math.sin(a) * 17, drag: 3.4, life: 0.7 + Math.random() * 0.5, s0: 0.8, s1: 3.2,
+        r: this.smokeTint[0], gr: this.smokeTint[1] * 0.92, b: this.smokeTint[2] * 0.8, alpha: 0.32,
+      });
+    }
+    for (let i = 0; i < 90; i++) {
+      emit({ vx: vx * 0.5 + any(15), vy: 3 + Math.random() * 13, vz: vz * 0.5 + any(15), g: -13, drag: 0.5, life: 0.7 + Math.random() * 1.4, s0: 0.17, s1: 0.04, r: 7, gr: 3, b: 0.7, cover: 0, puff: 0 });
+    }
+  }
+
+  /** Flames and a column of black smoke over a burning car. size: 0..1. */
+  burn(dt, x, y, z, size, own) {
+    own.flame = (own.flame || 0) + dt * (14 + size * 62);
+    while (own.flame > 1) {
+      own.flame -= 1;
+      const smoke = Math.random() < 0.34;
+      this.particles.emit({
+        puff: 7 + Math.random() * 6, turn: (Math.random() - 0.5) * 1.6,
+        x: x + (Math.random() - 0.5) * 1.5 * size, y: y + 0.5 + Math.random() * 0.4, z: z + (Math.random() - 0.5) * 2.4 * size,
+        vx: (Math.random() - 0.5) * 0.8, vy: smoke ? 2.2 + Math.random() : 1.4 + Math.random() * 2.2 * size, vz: (Math.random() - 0.5) * 0.8,
+        g: smoke ? 0.5 : 1.2, drag: 0.5, floor: y, life: smoke ? 2.4 + Math.random() * 2 : 0.45 + Math.random() * 0.5, s0: smoke ? 0.8 : 0.6 + size * 0.9, s1: smoke ? 2.4 + size * 4 : 0.4 + size * 0.7,
+        r: 0.02, gr: 0.018, b: 0.016, alpha: smoke ? 0.8 : 0.95, cover: smoke ? 1 : 0.35, fire: smoke ? 0.12 : 1.1,
+      });
+    }
+  }
+
+  /** Lights up the road around the fires: [{ x, y, z, heat }]. */
+  firelight(list) {
+    this.fires.forEach((m, i) => {
+      const f = list[i];
+      m.visible = !!f && f.heat > 0.01;
+      if (!m.visible) return;
+      m.position.set(f.x, f.y + 0.06, f.z);
+      m.scale.setScalar(9 + f.heat * 9);
+      m.material.opacity = Math.min(1, f.heat) * (0.42 + Math.random() * 0.2);
     });
   }
 
@@ -291,6 +368,7 @@ export class Effects {
     this.particles.clear();
     this.skids.clear();
     this.water.clear();
+    this.firelight([]);
     this.power = 0;
   }
 }

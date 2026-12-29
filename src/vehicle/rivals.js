@@ -2,6 +2,7 @@
 // the same rules; what follows here is what goes on in their heads, and what happens when cars touch.
 
 import { CarPhysics, TUNING } from './physics.js';
+import { wear } from './damage.js';
 import { RIVALS, RivalFleet } from './rivalModel.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -18,6 +19,7 @@ const DRIVERS = [
 ];
 const LINES = [-6, -4.4, -2.7, -0.9, 0.9, 2.7, 4.4, 6];
 const SWING = 2.5; // how briskly a car settles on a new line, 1/s
+const WRECKED = { steer: 0, gas: 0, brake: 0.6, handbrake: 0, nitro: 0 };
 const NOBODY = { steer: 0, gas: 0, brake: 0, handbrake: 0, nitro: 0 };
 
 /** How far a car reaches along and across the road, given which way it points. */
@@ -92,6 +94,9 @@ export class Rivals {
       const [ahead, lat] = GRID[r.i];
       r.phys.reset(s + ahead, lat);
       Object.assign(r, { want: lat, think: r.i * 0.011, react: 0.12 + Math.random() * 0.25, time: null, stuck: 0, back: 0, hurt: 0, mood: Math.random(), wave: Math.random() * 9 });
+      r.out = false;
+      Object.assign(r.pose, { lift: 0, tumble: 0, lean: 0 });
+      this.fleet.burn(r.i, false);
       this.fleet.shells[r.i].dent.set(0, 0, 0, 0);
       r.phys.snapshot(1, r.pose);
       Object.assign(r.at, { x: r.pose.x, y: r.pose.y, z: r.pose.z, heading: r.pose.heading });
@@ -105,6 +110,11 @@ export class Rivals {
     for (const r of this.list) {
       const p = r.phys;
       p.grip = player.grip;
+      if (r.out) {
+        // A burnt-out car rolls to a stop where it is.
+        p.step(dt, p.vf > 1 ? WRECKED : NOBODY);
+        continue;
+      }
       r.think -= dt;
       if (r.think <= 0) {
         r.think += 0.033;
@@ -257,17 +267,18 @@ export class Rivals {
   hurt(r, x, z, impact) {
     const force = Math.min(1, Math.max(0, impact - 2.4) / 27);
     if (force <= 0) return 0;
-    r.hurt = Math.min(1, r.hurt + force * 0.8);
+    r.hurt = Math.min(1, r.hurt + wear(force) * 0.7);
     const { dent } = this.fleet.shells[r.i];
     if (force > dent.z) dent.set(x, z, force, 0.6 + force);
     else dent.z = Math.min(1, dent.z + force * 0.25);
     return force;
   }
 
-  /** Everyone in order, the player among them as { player: true }. */
+  /** Everyone in order, the player among them as { player: true }. Wrecks come last. */
   order(player, time = null) {
-    const field = [{ player: true, name: 'You', s: player.s, time }, ...this.list.map((r) => ({ name: r.name, dot: r.dot, s: r.phys.s, time: r.time }))];
-    return field.sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9) || b.s - a.s);
+    const field = [{ player: true, name: 'You', s: player.s, time }, ...this.list.map((r) => ({ name: r.name, dot: r.dot, s: r.phys.s, time: r.time, out: r.out }))];
+    const when = (e) => e.time ?? (e.out ? 2e9 : 1e9);
+    return field.sort((a, b) => when(a) - when(b) || b.s - a.s);
   }
 
   /** Those nearest to the player first. */

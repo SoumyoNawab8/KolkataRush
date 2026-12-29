@@ -9,12 +9,13 @@ packed into JavaScript, so the game makes no network requests.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the
 Open Database License (ODbL). Google Street View was used only as something to look at; none of its images or data
-are in the project. About 170 of the 2,162 mapped buildings have the height, colour and kind of front seen
+are in the project. 186 of the 2,181 buildings have the height, colour and kind of front seen
 there (`src/tracks/data/street-view.js`). They are the ones that count from the road: together with the landmarks they
 make up roughly 85 per cent of the building front a driver sees ahead. Heights were worked out from the angle of the
 roof line, so they are good to a storey or two. Their windows are still drawn from nine general patterns, not copied one by one, and the
 buildings behind them, shop signs, adverts and single trees are typical of the area. OpenStreetMap lists no traffic
-lights here, so signals are placed at the mapped junctions. The metro station beside Technopolis is
+lights here, so signals are placed at the mapped junctions. The clock tower and painted gate at City Square, Viveka Tirtha, a petrol station (under an invented name), the police
+cabin and the garden at Eco Park Gate 1 are modelled one by one in `src/world/townPlaces.js`. The metro station beside Technopolis is
 still a bare concrete frame, as in the pictures taken there.
 
 ## Play
@@ -45,7 +46,7 @@ Opening `index.html` directly does not work, because browsers block ES modules o
 | Indicators left, right | Q, E (also by themselves in a long turn) | Automatic |
 | Horn | H | |
 | Next weather | T | From the menu |
-| Pause, restart, mute | P or Esc, R, M | Pause and sound buttons |
+| Pause, restart, mute | P or Esc, R, M | Pause button; restart and sound are on its sheet |
 
 **Controller:** plug one in and press any button; the game does nothing with controllers until then, and pauses if it is
 unplugged during a race. Left stick steers, RT and LT are gas and brake, A nitro, B or RB drift, X lights, Y camera, LB horn,
@@ -62,6 +63,12 @@ two-tone grand tourer, and *Jonaki*, an electric hypercar. They drive with the s
 through the traffic, dent when hit and can be pushed around. When they get far ahead they ease off, and over the last 280 m
 nobody waits. Your place and the gap to the next car are beside the clock.
 
+## Damage
+
+Every crash wears the car down; scrapes hardly count, about ten full-speed crashes are the end of it. From 80 per cent the
+engine burns. At 100 per cent the car blows up and the race is over: the sheet says how far you got and what it costs.
+The rivals can be wrecked in the same way. How fast it goes is one line, `wear` in `src/vehicle/damage.js`.
+
 ## Weather
 
 *Clear sky*, *Cloudy*, *Fog*, *Rain*, *Kalboishakhi* (a dust front, then a thunderstorm with gusts that push the car) and
@@ -75,6 +82,9 @@ About 1,100 people stand at the start, the checkpoints, Biswa Bangla Gate, the f
 appears over their heads. The clapping is made in code; the voices are recordings, packed into `src/core/cheer.data.js`:
 13 Bengali voices from [Sarvam AI](https://www.sarvam.ai) (Bulbul), each saying all 12 cheers.
 
+Hit things and they make fun of your driving instead; fall to third or fourth and they suggest you go home and play Ludo. These ten
+jokes have no recordings yet, so for now they are only written on the screen: the command below adds the voices.
+
 To record them again, for example after changing the phrases, you need a Sarvam API key of your own:
 
 ```
@@ -87,7 +97,7 @@ price; clips already in `tools/voices` are kept, so delete those you want anew. 
 `<line number from 0>-<name>.mp3` (or `.wav`, `.m4a`, `.ogg`), and run `node tools/record_crowd.mjs --pack`. With ffmpeg
 installed the clips are trimmed and evened out. `src/core/cheer.js` turns them into groups of three to six people shouting
 almost together, with a faint murmur behind them. A group calls at most once as the car goes by, some not at all, at least fifteen
-seconds pass between calls, and none is repeated until all twelve have been heard (`crowd()` in `src/core/audio.js`).
+seconds pass between calls, and none is repeated until all of its kind have been heard (`crowd()` in `src/core/audio.js`).
 
 The road has cracks, tar repairs, manholes, gutter grates, rubber marks and potholes that jolt the car (`src/world/roadWear.js`).
 In rain, water stands where the road's shader shows it; `puddle()` in `src/world/shading.js` works out the same places for the

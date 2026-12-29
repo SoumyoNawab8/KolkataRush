@@ -30,7 +30,7 @@ export const SEEN = {
   '-7627,-1071': [14, 6, '#e2e4e2'],
   '-132,2190': [14, 6, '#e2e4e2'],
   '-12208,-6000': [7, 7, '#f3ead6'],
-  '-16125,-3704': [5, 8, '#f7f6f2'],
+  '-16125,-3704': [0, 0, ''], // the canopy of the filling station, see townPlaces.js
   '-14784,-4087': [8, 6, '#f7f6f2'],
   '2219,-16534': [2, 7, '#f3ead6'],
   '1053,-1854': [4, 6, '#e2e4e2'],
@@ -193,4 +193,15 @@ export const UNMAPPED = [
   [5284, 47, 24, 14, 4, 7, '#f3ead6', { shop: true }],
   [5312, 47, 20, 14, 3, 6, '#f7f6f2', { shop: true }],
   [5612, 41, 13, 10, 3, 6, '#97d08c', { shop: true }], // the green house that carries a hoarding
+];
+
+/** The same for buildings whose place was read off satellite pictures: [x, z, length, depth, degrees, storeys, style, tint, options], in metres. */
+export const UNMAPPED_AT = [
+  [-1620, -388, 42, 20, 10.7, 6, 8, '#f7f6f2'], // offices behind the filling station
+  [321, -645, 88, 20, 106.3, 9, 2, '#eef1f4'], // the two wings of the round-cornered office by the canal
+  [392, -682, 92, 20, 16.3, 9, 2, '#eef1f4'],
+  [392, -789, 92, 78, 106.3, 5, 6, '#cbb9a4'], // green building behind the plantation
+  [572, -935, 66, 26, 20, 23, 2, '#b9c0c6'], // tall grey offices on the skyline
+  [610, -900, 34, 26, 20, 17, 2, '#c4c9cd'],
+  [-3206, 25, 95, 20, 116.6, 6, 6, '#f7f6f2'], // long white block behind the lake in Sector V
 ];

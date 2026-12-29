@@ -18,6 +18,7 @@ export class ChaseCamera {
     this.orbit = 0.6;
     this.dist = 6;
     this.look = new Vector3();
+    this.off = new Vector3();
     this.side = 0;
     this.head = { x: 0, y: 0, z: 0, turn: 0, nod: 0 };
   }
@@ -61,6 +62,19 @@ export class ChaseCamera {
     this.look.set(state.x + Math.cos(a) * offset, state.y + 0.72, state.z - Math.sin(a) * offset);
     c.lookAt(this.look);
     this.#finish(46, dt);
+  }
+
+  /** The car has blown up: step back from it, circle slowly, look at the fire. t: seconds since. */
+  wreck(state, dt, t, time) {
+    const c = this.camera;
+    this.shake = damp(this.shake, 0, 2.2, dt);
+    const a = state.heading + Math.PI + 0.35 + t * 0.09;
+    const d = 8.2 + Math.min(3, t * 0.8);
+    this.off.set(Math.sin(a) * d, 2.3 + Math.min(1.2, t * 0.3), Math.cos(a) * d);
+    const k = this.shake * 0.3;
+    c.position.set(state.x + this.off.x + Math.sin(time * 61) * k, state.y + this.off.y + Math.sin(time * 77) * k, state.z + this.off.z);
+    c.lookAt(this.look.set(state.x, state.y + 1.3, state.z));
+    this.#finish(56, dt);
   }
 
   /** body: the sprung part of the car, which the driver's head moves with. */

@@ -24,6 +24,8 @@ import { Damage } from './vehicle/damage.js';
 import { CarPhysics } from './vehicle/physics.js';
 import { Rivals } from './vehicle/rivals.js';
 import { Traffic } from './vehicle/traffic.js';
+import { GeoBuilder } from './world/geometry.js';
+import { JOKES, PHRASES } from './core/cheer.phrases.js';
 import { UI, ordinal } from './ui/ui.js';
 
 const STEP = 1 / 120; // physics tick
@@ -49,6 +51,8 @@ const store = {
     } catch { /* storage blocked: best times last for this visit only */ }
   },
 };
+
+const WRECK_SHEET = 3.4; // seconds between the blast and the sheet that says it is over
 
 const breathe = () => new Promise((r) => setTimeout(r, 16));
 
@@ -154,7 +158,7 @@ class Game {
     // Everything that is hidden now and may turn up in the middle of a race.
     this.view.warm([
       this.ambient.points, this.ambient.rain, this.ambient.splash, this.fx.water.points, this.cockpit.root,
-      ...this.fx.flames, this.fx.glow, this.car.beam, this.car.tailSpill, ...this.rivals.fleet.decals, ...this.world.breakables.movers,
+      ...this.fx.flames, this.fx.glow, this.car.beam, this.car.tailSpill, ...this.rivals.fleet.decals, ...this.fx.fires, ...this.world.breakables.movers,
     ]);
     await step('Tuning the picture to this machine', 0.94);
     await this.view.measure();
@@ -333,6 +337,8 @@ class Game {
     });
     on('btnRace', () => this.start(true));
     on('btnAgain', () => this.start());
+    on('btnRetry', () => this.start());
+    on('btnGiveUp', () => this.toMenu());
     on('btnRestart', () => this.start());
     on('btnResume', () => this.resume());
     on('btnQuit', () => this.toMenu());
@@ -340,12 +346,13 @@ class Game {
     on('btnPause', () => this.pause());
     on('btnCamera', () => this.switchCamera());
     on('btnMute', () => this.toggleMute());
-    ui.btnMute.classList.toggle('off', settings.muted);
+    on('btnSound', () => this.toggleMute());
+    ui.muted(settings.muted);
 
     this.input.actions = {
       camera: () => this.state === 'race' && this.switchCamera(),
       pause: () => (this.state === 'paused' ? this.resume() : this.pause()),
-      restart: () => ['race', 'paused', 'finished'].includes(this.state) && this.start(),
+      restart: () => ['race', 'paused', 'finished', 'wrecked'].includes(this.state) && this.start(),
       mute: () => this.toggleMute(),
       lamps: () => this.state === 'race' && this.toggleLamps(),
       left: () => this.state === 'race' && this.indicate(-1),
@@ -355,7 +362,7 @@ class Game {
       // Controllers only: getting about in the menus.
       move: (dx, dy) => ui.move(dx, dy),
       accept: () => ui.accept(),
-      back: () => (this.state === 'paused' ? this.resume() : this.state === 'finished' && this.toMenu()),
+      back: () => (this.state === 'paused' ? this.resume() : (this.state === 'finished' || this.over) && this.toMenu()),
       start: () => (this.state === 'paused' ? this.resume() : this.start(this.state === 'menu')),
     };
     this.input.onPad = (on, sony) => {
@@ -399,7 +406,7 @@ class Game {
   toggleMute() {
     this.settings.muted = !this.settings.muted;
     this.sound.setMuted(this.settings.muted);
-    this.ui.btnMute.classList.toggle('off', this.settings.muted);
+    this.ui.muted(this.settings.muted);
     store.save();
   }
 
@@ -428,8 +435,17 @@ class Game {
     this.world.breakables.reset();
     this.lampLight.configure(this.q.street, this.view.camera);
     this.damage.reset();
+    this.blasts = [];
+    this.over = false;
+    this.teased = 0;
+    this.joked = '';
+    this.alarm = 0;
+    Object.assign(this.pose, { lift: 0, tumble: 0, lean: 0 });
     this.car.repair();
+    this.car.setPaint(this.settings.paint);
     this.car.setDamage(this.damage);
+    this.phys.power = 1;
+    this.phys.pull = 0;
     this.ui.damage(this.damage);
     Object.assign(this.signal, { side: 0, byHand: 0, held: 0, t: 0, on: false });
     this.phys.snapshot(1, this.pose);
@@ -556,6 +572,101 @@ class Game {
     this.ui.show('finish', this.touch);
   }
 
+  /** The player's car has had all it can take. */
+  wreck() {
+    const { phys, damage, car } = this;
+    if (this.state !== 'race') return;
+    this.state = 'wrecked';
+    this.input.enabled = false;
+    this.input.release();
+    phys.driftRun = 0;
+    this.signal.side = this.signal.byHand = 0;
+    this.lostAt = this.placing.at;
+    Object.assign(damage, { front: 1, rear: 1, left: 1, right: 1, headL: false, headR: false, tailL: false, tailR: false, crack: 1, burnt: true });
+    for (const k of ['wing', 'mirrorL', 'mirrorR']) {
+      const piece = car.detach(k);
+      if (piece) this.world.breakables.toss(piece.mesh, piece.half, { x: phys.vx * 0.5 + (Math.random() - 0.5) * 12, y: 7 + Math.random() * 4, z: phys.vz * 0.5 + (Math.random() - 0.5) * 12, floor: phys.y });
+    }
+    car.burn();
+    phys.vx *= 0.42;
+    phys.vz *= 0.42;
+    car.setDamage(damage);
+    this.blast(phys, this.pose, `#${new THREE.Color(PAINTS.find((p) => p.id === this.settings.paint).color).getHexString()}`, 1);
+    this.input.rumble(1, 1, 900);
+    if (this.touch) navigator.vibrate?.([120, 40, 260]);
+    this.ui.rushEdge.style.opacity = 0;
+    this.ui.show('wreck', this.touch);
+  }
+
+  /** A car blows up. pose: where it is drawn, which the blast throws into the air. near: 0..1, how loud. */
+  blast(p, pose, color, near) {
+    const { fx, world } = this;
+    fx.explode(p.x, p.y, p.z, p.vx, p.vz);
+    this.sound.explode(near);
+    this.cam.bump(near * 1.2);
+    world.breakables.spray(p.x, p.y + 0.7, p.z, p.vx * 0.5, p.vz * 0.5, 70, [color, '#111214', '#1c1d20', '#8e979e'], { size: 0.13, up: 11 });
+    const paint = world.kit.mat.paint;
+    const throwOut = (g, half, up) => {
+      const mesh = new THREE.Mesh(g, paint);
+      mesh.castShadow = true;
+      mesh.position.set(p.x, p.y + 0.9, p.z);
+      this.view.scene.add(mesh);
+      world.breakables.toss(mesh, half, { x: p.vx * 0.4 + (Math.random() - 0.5) * 15, y: up, z: p.vz * 0.4 + (Math.random() - 0.5) * 15, floor: p.y });
+    };
+    // Bonnet, a door, the engine cover and a wheel.
+    for (const [w, d, c] of [[1.3, 0.95, color], [1.05, 0.62, color], [1.1, 0.8, '#141416']]) throwOut(new GeoBuilder().box(w, 0.035, d, c, 0, 0, 0).box(w * 0.9, 0.03, d * 0.3, '#0c0c0d', 0, 0.03, 0.1, 0.3).build(), [w / 2, 0.05, d / 2], 8 + Math.random() * 6);
+    throwOut(new GeoBuilder().cyl(0.34, 0.34, 0.26, '#0b0b0c', 0, 0, 0, 20).cyl(0.22, 0.22, 0.28, '#6f7478', 0, 0, 0, 14).build(), [0.34, 0.13, 0.34], 9);
+    this.blasts.push({ p, pose, t: 0, v: 6.4, turn: Math.random() < 0.5 ? -1 : 1 });
+  }
+
+  /** Wrecks in the air, and the fires that burn on them afterwards. */
+  burning(dt) {
+    const { fx, phys, damage } = this;
+    const fires = [];
+    for (const b of this.blasts) {
+      const { pose } = b;
+      b.t += dt;
+      b.v -= 15 * dt;
+      pose.lift = Math.max(0, (pose.lift || 0) + b.v * dt);
+      if (pose.lift === 0 && b.v < 0) b.v = b.v < -2.5 ? -b.v * 0.28 : 0;
+      const up = Math.min(1, pose.lift / 0.5);
+      pose.tumble = -0.34 * up * Math.sin(Math.min(1, b.t / 0.85) * Math.PI);
+      pose.lean = b.turn * (0.3 * up * Math.sin(Math.min(1, b.t / 0.85) * Math.PI) + 0.045 * Math.min(1, b.t));
+      const size = Math.max(0.35, 1 - b.t / 40);
+      const away = Math.hypot(b.p.x - phys.x, b.p.z - phys.z);
+      if (away < 260) {
+        fx.burn(dt, b.p.x, b.p.y + pose.lift, b.p.z, size, b);
+        fires.push({ x: b.p.x, y: b.p.y, z: b.p.z, heat: size * 0.8 + Math.max(0, 1 - b.t * 1.6) * 2 });
+      }
+    }
+    // Before that there are flames over the engine: the last warning.
+    if (this.state === 'race' && damage.total > 0.8) {
+      const s = Math.sin(phys.heading);
+      const c = Math.cos(phys.heading);
+      const k = (damage.total - 0.8) * 3;
+      if (!this.inside) fx.burn(dt, phys.x - s * 1.5 + phys.vx * dt, phys.y + 0.35, phys.z - c * 1.5 + phys.vz * dt, 0.12 + k * 0.4, this.embers ??= {});
+      fires.push({ x: phys.x - s * 1.6, y: phys.y, z: phys.z - c * 1.6, heat: 0.15 + k * 0.4 });
+      if (this.alarm < this.time) {
+        this.ui.notify('Engine on fire, one more crash and it blows', 2000);
+        this.alarm = this.time + 14;
+      }
+    }
+    fx.firelight(fires);
+  }
+
+  /** The sheet after a blast. */
+  gameOver() {
+    const { track, phys } = this;
+    this.over = true;
+    const done = Math.max(0, phys.s - track.startS);
+    const near = track.landmarks.reduce((a, b) => (Math.abs(b.s - phys.s) < Math.abs(a.s - phys.s) ? b : a));
+    this.ui.gameOver({
+      done, left: Math.max(0, track.finishS - phys.s), near: near.name, goal: track.landmarks.at(-1).name, time: this.time, place: this.lostAt,
+      topSpeed: phys.topSpeed, broken: this.world.breakables.count, bill: this.world.breakables.bill + 34000000, joke: PHRASES[JOKES.hurt + Math.floor(Math.random() * (JOKES.losing - JOKES.hurt))],
+    });
+    this.ui.show('over', this.touch);
+  }
+
   /** Red, yellow, green: the car is held until green. */
   lights(dt) {
     if (this.countdown <= -1) return;
@@ -587,7 +698,7 @@ class Game {
         return;
       }
       this.time += dt;
-    } else input = { steer: 0, gas: 0, brake: phys.vf > 1 ? 0.55 : 0, handbrake: 0, nitro: 0 };
+    } else input = { steer: 0, gas: 0, brake: phys.vf > 1 ? (this.state === 'wrecked' ? 0.8 : 0.55) : 0, handbrake: 0, nitro: 0 };
 
     const wasNitro = phys.nitroOn;
     phys.step(dt, input);
@@ -643,7 +754,7 @@ class Game {
       g.wait = 0.25;
       const next = order[at - 2] || order[1];
       const m = Math.abs(next.s - this.phys.s);
-      g.note = this.time <= 0 ? '' : `${next.name} ${m < 10 ? Math.round(m) : Math.round(m / 5) * 5} m ${at > 1 ? 'ahead' : 'behind'}`;
+      g.note = this.time <= 0 || next.out ? '' : `${next.name} ${m < 10 ? Math.round(m) : Math.round(m / 5) * 5} m ${at > 1 ? 'ahead' : 'behind'}`;
     }
     return g;
   }
@@ -651,7 +762,7 @@ class Game {
   /** What happens to the rivals is seen, heard and felt from the player's car. */
   watch(dt) {
     const { rivals, phys, fx, sound, world } = this;
-    const live = this.state === 'race' || this.state === 'finished';
+    const live = ['race', 'finished', 'wrecked'].includes(this.state);
     const cam = this.view.camera;
     const heard = [];
     for (const r of rivals.list) {
@@ -661,12 +772,20 @@ class Game {
       const ear = this.shoutAt.set(p.x, p.y + 0.6, p.z).applyMatrix4(cam.matrixWorldInverse);
       const d = Math.max(3, ear.length());
       const [dx, dz] = [(phys.x - p.x) / Math.max(away, 1), (phys.z - p.z) / Math.max(away, 1)];
-      heard.push({ engine: r.engine, rpm: p.rpm, throttle: p.throttle, away: d, side: (ear.x / d) * 0.9, closing: (p.vx - phys.vx) * dx + (p.vz - phys.vz) * dz });
+      heard.push({ engine: r.engine, rpm: r.out ? 0 : p.rpm, throttle: r.out ? 0 : p.throttle, away: r.out ? 1e4 : d, side: (ear.x / d) * 0.9, closing: (p.vx - phys.vx) * dx + (p.vz - phys.vz) * dz });
       for (const e of p.events) {
         if (e.type !== 'wall' && e.type !== 'car') continue;
         const lx = e.at ? e.at[0] : (p.road.rx * Math.cos(p.heading) - p.road.rz * Math.sin(p.heading)) * e.side * 0.9;
         const lz = e.at ? e.at[1] : 1.2;
         const force = rivals.hurt(r, lx, lz, e.impact);
+        if (r.hurt >= 1 && !r.out && live) {
+          r.out = true;
+          rivals.fleet.burn(r.i, true);
+          p.vx *= 0.42;
+          p.vz *= 0.42;
+          this.blast(p, r.pose, r.dot, near);
+          if (this.state === 'race') this.ui.notify(`${r.name} is out of the race`, 2000);
+        }
         if (near <= 0) continue;
         if (e.impact > 1.5) sound.thud(e.impact * near * 0.6);
         const s = Math.sin(p.heading);
@@ -675,9 +794,9 @@ class Game {
         if (force > 0.1) world.breakables.spray(p.x + lx * c + lz * s, p.y + 0.6, p.z - lx * s + lz * c, p.vx * 0.7, p.vz * 0.7, Math.round(force * 12), [r.dot, '#1a1b1d'], { size: 0.06 });
       }
       p.events.length = 0;
-      if (live && near > 0) fx.spray(dt, r.pose, p, r, 34);
+      if (live && near > 0 && !r.out) fx.spray(dt, r.pose, p, r, 34);
     }
-    sound.rivals(heard, this.state === 'race' ? 1 : this.state === 'finished' ? 0.6 : 0, this.inside);
+    sound.rivals(heard, this.state === 'race' ? 1 : this.state === 'finished' ? 0.6 : this.state === 'wrecked' ? 0.7 : 0, this.inside);
   }
 
   /** The car has run into standing water. */
@@ -691,14 +810,26 @@ class Game {
     }
   }
 
+  /** What the people at the roadside make of the driver: fresh dents and a place at the back get jokes, anything else cheers. */
+  mood() {
+    if (this.state === 'finished') return this.placing.at > 2 ? 'losing' : 'cheer';
+    const losing = this.state === 'race' && this.time > 12 && this.placing.at > 2;
+    // With both to laugh about, they take turns.
+    if (this.damage.total > this.teased + 0.05 && !(losing && this.joked === 'hurt')) return 'hurt';
+    return losing ? 'losing' : 'cheer';
+  }
+
   /** The crowd is heard from where it stands, and what it calls is written over its heads. */
   cheer() {
     const { crowd } = this.world.kit;
     const cam = this.view.camera;
     const at = this.shoutAt.copy(crowd.center).applyMatrix4(cam.matrixWorldInverse);
-    const loud = { race: 1, finished: 0.7 }[this.state] ?? 0;
+    const loud = { race: 1, finished: 0.7, wrecked: 0.8 }[this.state] ?? 0;
     const moving = this.state === 'finished' || this.phys.speed > 6;
-    const text = this.sound.crowd(crowd.level, (at.x / Math.max(4, at.length())) * 0.9, this.inside, loud, moving);
+    const mood = this.mood();
+    const text = this.sound.crowd(crowd.level, (at.x / Math.max(4, at.length())) * 0.9, this.inside, loud, moving, mood);
+    if (text) this.joked = mood;
+    if (text && mood === 'hurt') this.teased = this.damage.total;
     if (!text || this.state !== 'race' || at.z > -4) return;
     at.applyMatrix4(cam.projectionMatrix);
     if (Math.abs(at.x) < 0.96 && Math.abs(at.y) < 0.8) this.ui.shout(text, (at.x + 1) / 2, (1 - at.y) / 2);
@@ -763,7 +894,8 @@ class Game {
     phys.pull = damage.pull;
     car.setDamage(damage);
     this.ui.damage(damage);
-    if (force > 0.55) this.ui.notify('Heavy damage', 1200);
+    if (damage.total >= 1) this.wreck();
+    else if (force > 0.55) this.ui.notify('Heavy damage', 1200);
   }
 
   /** Smoke from the player's engine and from wrecked traffic. */
@@ -772,7 +904,7 @@ class Game {
     this.fumeAcc = (this.fumeAcc || 0) + dt * 30;
     while (this.fumeAcc > 1) {
       this.fumeAcc -= 1;
-      if (Math.random() < damage.smoke) {
+      if (this.state !== 'wrecked' && Math.random() < damage.smoke) {
         // The engine sits behind the seats; in the cockpit its smoke stays out of sight.
         fx.fume(phys.x - Math.sin(phys.heading) * 1.4, phys.y + 1, phys.z - Math.cos(phys.heading) * 1.4, phys.vx, phys.vz, damage.smoke);
       }
@@ -864,7 +996,13 @@ class Game {
 
   frame(dt) {
     const { phys, pose, state } = this;
-    const live = state === 'race' || state === 'finished';
+    const live = state === 'race' || state === 'finished' || state === 'wrecked';
+    if (state === 'wrecked') {
+      // The first moment of the blast is seen in slow motion.
+      this.blastAt = (this.blastAt || 0) + dt;
+      if (this.blastAt < 1.5) dt *= 0.38;
+      else if (this.blastAt > WRECK_SHEET && !this.over) this.gameOver();
+    } else this.blastAt = 0;
     this.input.poll(state !== 'race');
     if (live) {
       this.clock += dt;
@@ -872,7 +1010,7 @@ class Game {
       while (this.acc >= STEP) {
         this.acc -= STEP;
         this.step(STEP);
-        if (this.state !== state && this.state !== 'finished') break;
+        if (this.state !== state && this.state !== 'finished' && this.state !== 'wrecked') break;
       }
       phys.snapshot(this.acc / STEP, pose);
       this.events();
@@ -887,6 +1025,7 @@ class Game {
       this.blink(dt);
       this.world.breakables.update(dt);
       this.fumes(dt);
+      this.burning(dt);
     }
     this.car.update(pose, shown, this.signal.on ? this.signal.side : 0);
     this.traffic.clock = this.clock;
@@ -895,7 +1034,7 @@ class Game {
     if (shown) this.watch(dt);
     if (state === 'finished') {
       // The sheet fills in as the others come home.
-      const home = this.rivals.list.filter((r) => r.time !== null).length;
+      const home = this.rivals.list.filter((r) => r.time !== null || r.out).length;
       if (home !== this.ranked) this.ui.standings(this.rivals.order(phys, this.finalTime));
       this.ranked = home;
     }
@@ -906,6 +1045,7 @@ class Game {
 
     if (this.state === 'menu') this.cam.menu(pose, dt, this.view.camera.aspect > 1.2 && !this.touch ? -1.9 : 0);
     else if (this.state === 'finished') this.cam.menu(pose, dt, 0);
+    else if (this.state === 'wrecked') this.cam.wreck(pose, dt, this.blastAt, this.clock);
     else if (this.state === 'race') this.cam.drive(pose, phys, dt, this.clock, this.car.body);
     this.seat(shown);
 

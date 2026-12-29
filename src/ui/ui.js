@@ -15,7 +15,7 @@ const formatDelta = (d) => `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`;
 
 export class UI {
   constructor() {
-    for (const id of ['hud', 'pad', 'menu', 'pause', 'finish', 'rotate', 'loading', 'time', 'place', 'speed', 'gear', 'tach', 'nitro', 'percent', 'routeFill', 'split', 'drift', 'toast', 'count', 'rushEdge', 'btnMute']) this[id] = $(id);
+    for (const id of ['hud', 'pad', 'menu', 'pause', 'finish', 'over', 'rotate', 'loading', 'time', 'place', 'speed', 'gear', 'tach', 'nitro', 'percent', 'routeFill', 'split', 'drift', 'toast', 'count', 'rushEdge', 'btnMute']) this[id] = $(id);
     this.timers = {};
     this.shown = {};
   }
@@ -48,7 +48,12 @@ export class UI {
       const v = d[k];
       this.#set(`dmg-${k}`, v < 0.04 ? '' : v < 0.35 ? 'light' : v < 0.7 ? 'mid' : 'bad', (c) => ($(`dmg-${k}`).className = c));
     }
-    this.#set('dmgText', d.total < 0.02 ? '' : `Damage ${Math.round(d.total * 100)}%`, (v) => ($('dmgText').textContent = v));
+    this.#set('dmgText', d.total < 0.02 ? '' : `<span>Damage </span>${Math.floor(d.total * 100)}%`, (v) => ($('dmgText').innerHTML = v));
+  }
+
+  muted(on) {
+    this.btnMute.classList.toggle('off', on);
+    $('btnSound').textContent = on ? 'Sound off' : 'Sound on';
   }
 
   /** Builds a segmented control. */
@@ -96,12 +101,13 @@ export class UI {
     $('bestLine').textContent = best ? `Best ${formatTime(best.time)}` : '';
   }
 
-  /** screen: 'menu' | 'race' | 'pause' | 'finish' */
+  /** screen: 'menu' | 'race' | 'pause' | 'finish' | 'wreck' (nothing but the picture) | 'over' */
   show(screen, touch) {
     this.menu.hidden = screen !== 'menu';
     this.pause.hidden = screen !== 'pause';
     this.finish.hidden = screen !== 'finish';
-    this.hud.hidden = screen === 'menu' || screen === 'finish';
+    this.over.hidden = screen !== 'over';
+    this.hud.hidden = !['race', 'pause'].includes(screen);
     this.pad.hidden = !(touch && screen === 'race') || this.padded;
     this.screen = screen;
     if (this.padded) this.focusFirst();
@@ -122,7 +128,7 @@ export class UI {
   }
 
   get sheet() {
-    return [this.pause, this.finish, this.menu].find((e) => !e.hidden);
+    return [this.pause, this.finish, this.over, this.menu].find((e) => !e.hidden);
   }
 
   focusFirst() {
@@ -226,10 +232,16 @@ export class UI {
     b.textContent = text;
     b.style.left = `${(Math.min(0.88, Math.max(0.12, x)) * 100).toFixed(1)}%`;
     b.style.top = `${(Math.min(0.7, Math.max(0.16, y)) * 100).toFixed(1)}%`;
+    b.style.animationDuration = `${(1.1 + text.length * 0.05).toFixed(2)}s`; // time enough to read it
     b.onanimationend = () => b.remove();
     const box = document.getElementById('shouts');
     const others = [...box.children];
     box.append(b);
+    // Whole on the screen, and in the driver's seat on a phone clear of the clock on the left.
+    const { classList } = document.body;
+    const half = b.offsetWidth / 2;
+    const from = half + (classList.contains('touch') && classList.contains('inside') ? 130 : 10);
+    b.style.left = `${Math.max(from, Math.min(box.offsetWidth - half - 10, b.offsetLeft))}px`;
     // A new call takes the place of an older one that it would be written across.
     for (const o of others) {
       const wide = (o.offsetWidth + b.offsetWidth) / 2 + 12;
@@ -255,8 +267,21 @@ export class UI {
     const at = order.findIndex((e) => e.player) + 1;
     $('finishTitle').textContent = won ? `You won the race to ${this.goal}` : `You came ${ordinal(at)} at ${this.goal}`;
     $('finalOrder').innerHTML = order
-      .map((e, i) => `<tr class="${e.player ? 'you' : ''}"><td class="num">${i + 1}</td><td><i style="background:${e.dot || 'var(--brake)'}"></i>${e.name}</td><td>${e.time == null ? 'On the road' : i ? `+${(e.time - first).toFixed(2)}` : formatTime(e.time)}</td></tr>`)
+      .map((e, i) => `<tr class="${e.player ? 'you' : ''}"><td class="num">${i + 1}</td><td><i style="background:${e.dot || 'var(--brake)'}"></i>${e.name}</td><td>${e.time == null ? (e.out ? 'Wrecked' : 'On the road') : i ? `+${(e.time - first).toFixed(2)}` : formatTime(e.time)}</td></tr>`)
       .join('');
+  }
+
+  /** The car blew up before the finish. */
+  gameOver({ done, left, near, goal, time, place, topSpeed, broken, bill, joke }) {
+    const km = (m) => `${(m / 1000).toFixed(1)} km`;
+    $('overDone').textContent = km(done);
+    $('overNote').textContent = `Your car blew up near ${near}, ${km(left)} short of ${goal}.`;
+    $('overJoke').textContent = `“${joke}”`;
+    $('overTime').textContent = formatTime(time);
+    $('overPlace').textContent = ordinal(place) || '';
+    $('overTop').textContent = `${Math.round(topSpeed * 3.6)} km/h`;
+    $('overBroken').textContent = broken;
+    $('overBill').textContent = `₹${bill.toLocaleString('en-IN')}`;
   }
 
   results({ time, best, previous, isBest, splits, topSpeed, drift, finishName, damage, broken, bill, order }) {

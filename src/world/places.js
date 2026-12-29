@@ -18,11 +18,12 @@ const SIGN = '#1d4f9e';
  * A building site for one place: local metres with +x to the driver's left, +y up and +z along the road.
  * Everything put into it is merged into one mesh per material and hidden with its stretch of road.
  */
-class Site {
+export class Site {
   constructor(kit, s, lat, { yaw = 0, y = GROUND_Y, reach = 120 } = {}) {
     this.kit = kit;
     this.s = s;
     this.reach = reach;
+    this.yaw = kit.track.P.at(s, lat).heading + yaw;
     this.matrix = kit.matrix(s, lat, { y, yaw });
     this.groups = {};
   }
@@ -56,7 +57,7 @@ class Site {
 }
 
 /** Flat polygon between any number of points, both sides. */
-function panel(points) {
+export function panel(points) {
   const p = [];
   for (let i = 1; i < points.length - 1; i++) p.push(...points[0], ...points[i], ...points[i + 1], ...points[0], ...points[i + 1], ...points[i]);
   const g = new THREE.BufferGeometry();
@@ -66,7 +67,7 @@ function panel(points) {
 }
 
 /** Upright prism on a plan of [x, z] corners, whose roof height may differ at every corner. */
-function prism(plan, base, tops) {
+export function prism(plan, base, tops) {
   const p = [];
   const n = plan.length;
   const top = (i) => (Array.isArray(tops) ? tops[i % n] : tops);

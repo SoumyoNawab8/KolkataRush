@@ -780,6 +780,39 @@ function softDisc() {
   );
 }
 
+/** A torn cloud for fire and smoke. Red: how dense it is, green: its light and dark folds. */
+function puff() {
+  const n = 128;
+  const rnd = makeRng(4711);
+  const grid = Array.from({ length: 33 * 33 }, () => rnd());
+  const soft = (t) => t * t * (3 - 2 * t);
+  const noise = (x, y) => {
+    const [i, j] = [Math.floor(x), Math.floor(y)];
+    const [u, v] = [soft(x - i), soft(y - j)];
+    const g = (a, b) => grid[(((b % 32) + 32) % 32) * 33 + (((a % 32) + 32) % 32)];
+    return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v;
+  };
+  const fbm = (x, y) => noise(x, y) * 0.5 + noise(x * 2.1 + 5, y * 2.1) * 0.27 + noise(x * 4.3, y * 4.3 + 9) * 0.15 + noise(x * 8.7, y * 8.7) * 0.08;
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const [u, v] = [(x / n) * 2 - 1, (y / n) * 2 - 1];
+      const [wx, wy] = [fbm(u * 2 + 11, v * 2 + 3) - 0.5, fbm(u * 2 + 1, v * 2 + 17) - 0.5];
+      const d = fbm(u * 2.6 + wx * 2.4 + 6, v * 2.6 + wy * 2.4 + 6);
+      const r = Math.hypot(u + wx * 0.5, v + wy * 0.5);
+      const edge = soft(Math.min(1, Math.max(0, (0.98 - Math.hypot(u, v)) / 0.2)));
+      const body = soft(Math.min(1, Math.max(0, (1.02 - r + (d - 0.5) * 1.5) / 0.62)));
+      data.set([255 * body * edge, 255 * Math.min(1, Math.max(0, (d - 0.24) * 1.9)), 0, 255], (y * n + x) * 4);
+    }
+  }
+  const t = new THREE.DataTexture(data, n, n);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
 // ---------------------------------------------------------------- signage
 
 /** Green overhead highway sign. lines: [{ bn, en, arrow }], note: distance text. */
@@ -907,5 +940,6 @@ export function createTextures() {
     lampPools: lampPools(),
     glow: glow(),
     softDisc: softDisc(),
+    puff: puff(),
   };
 }

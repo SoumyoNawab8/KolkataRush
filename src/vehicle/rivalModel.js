@@ -10,6 +10,7 @@ import { GeoBuilder } from '../world/geometry.js';
 import { shared, weather } from '../world/shading.js';
 import { textPanel } from '../world/textures.js';
 import { buildBody } from './bodywork.js';
+import { char } from './damage.js';
 
 const WHEEL = 0.345;
 const v3 = (hex) => new THREE.Color(hex);
@@ -243,9 +244,10 @@ function detailed(material, uniforms) {
         transformed += dentK * 0.03 * sin( position.zxy * 24.0 );
         vScrape = dentK * uDent.w;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${PARS}\nvarying float vScrape;\nvoid main() {\nfloat coatLeft = 1.0;\nvec3 lampGlow = vec3( 0.0 );`)
+      .replace('void main() {', `${PARS}\nvarying float vScrape;\nuniform float uBurnt;\nvoid main() {\nfloat coatLeft = 1.0;\nvec3 lampGlow = vec3( 0.0 );`)
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>\n${DETAIL}
-        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.13, 0.125, 0.12 ), clamp( vScrape * 1.5 - 0.25, 0.0, 0.8 ) );`)
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.13, 0.125, 0.12 ), clamp( vScrape * 1.5 - 0.25, 0.0, 0.8 ) );
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.012, 0.011, 0.010 ) + 0.02 * vScrape, uBurnt );`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampGlow;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= coatLeft;\n#endif');
   };
@@ -346,9 +348,10 @@ class Shell {
     scene.add(this.root);
     this.dent = new THREE.Vector4(0, 0, 0, 0);
     this.lit = new THREE.Vector2(1.1, 0.5);
+    this.burnt = { value: 0 };
     const look = Object.fromEntries(Object.entries(d.look).map(([k, value]) => [k, { value }]));
     const paint = (this.paint = new THREE.MeshPhysicalMaterial({ color: d.paint, metalness: d.metal, roughness: 0.27, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 }));
-    detailed(paint, { ...look, uDent: { value: this.dent }, uLit: { value: this.lit }, uEnds: { value: new THREE.Vector2(d.spec.rear, d.spec.front) } });
+    detailed(paint, { ...look, uDent: { value: this.dent }, uBurnt: this.burnt, uLit: { value: this.lit }, uEnds: { value: new THREE.Vector2(d.spec.rear, d.spec.front) } });
     weather(paint, 'gloss');
 
     const add = (g, m) => {
@@ -456,10 +459,11 @@ export class RivalFleet {
     const s = this.shells[i];
     const d = s.design;
     const { root, body } = s;
-    root.position.set(p.x, p.y, p.z);
+    root.position.set(p.x, p.y + (p.lift || 0), p.z);
     root.rotation.set(0, 0, 0);
     root.rotateY(p.heading);
-    root.rotateX(-Math.atan(p.slope));
+    root.rotateX(-Math.atan(p.slope) + (p.tumble || 0));
+    if (p.lean) root.rotateZ(p.lean);
     body.rotation.set(p.pitch, 0, p.roll);
     body.position.y = p.heave;
     root.updateMatrix();
@@ -477,13 +481,15 @@ export class RivalFleet {
       }
     }
     const brake = p.braking ? 1 : 0;
-    s.lit.set(lamps ? 5 : 1.1, (lamps ? 1.5 : 0.5) + brake * 2.6);
+    const alive = 1 - s.burnt.value;
+    s.lit.set((lamps ? 5 : 1.1) * alive, ((lamps ? 1.5 : 0.5) + brake * 2.6) * alive);
 
     const lay = (mesh, at, w, l, z) => mesh.setMatrixAt(at, n.makeTranslation(0, 0.035, z).multiply(m.makeScale(w, 1, l)).premultiply(root.matrix));
-    lay(this.contact, i, 2.5, 5.3, 0);
+    const flat = p.lift > 0.02 ? 0 : 1; // no contact shadow in the air
+    lay(this.contact, i, 2.5 * flat, 5.3 * flat, 0);
     lay(this.pools, i * 2, 10, 28, 14.5);
     lay(this.pools, i * 2 + 1, 5, 5, -3.7);
-    const night = lamps ? dark : 0;
+    const night = lamps ? dark * alive : 0;
     this.pools.setColorAt(i * 2, this.c.setRGB(1, 0.87, 0.63).multiplyScalar(0.2 * night));
     this.pools.setColorAt(i * 2 + 1, this.c.setRGB(1, 0.02, 0.005).multiplyScalar(night * (0.12 + brake * 0.2)));
     this.night = Math.max(i ? this.night : 0, night);
@@ -494,6 +500,14 @@ export class RivalFleet {
       f.material.opacity = 0.5 + Math.random() * 0.3;
       f.scale.setScalar(1.7 + Math.random() * 0.5);
     }
+  }
+
+  /** A rival burns out, or is as new again. */
+  burn(i, on) {
+    const s = this.shells[i];
+    if (!!s.burnt.value === on) return;
+    s.burnt.value = on ? 1 : 0;
+    char(s.paint, on);
   }
 
   /** Call once after all of them are placed. */

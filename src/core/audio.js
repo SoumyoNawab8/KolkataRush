@@ -86,7 +86,7 @@ export class Sound {
     this.fansSide = c.createStereoPanner ? c.createStereoPanner() : c.createGain();
     this.fans.connect(this.fansTone).connect(this.fansSide).connect(this.master);
     this.nextCall = 0;
-    this.deck = []; // calls still to come before any is heard again
+    this.decks = {}; // calls of each mood still to come before any is heard again
     crowdVoices(c).then((v) => {
       this.voices = v;
       this.fansStreet = street(c, this.fans);
@@ -103,8 +103,11 @@ export class Sound {
     });
   }
 
-  /** The people at the roadside. level 0..1, side -1 left to 1 right. Returns what they have just begun to call, if anything. */
-  crowd(level, side, inside, loud, moving) {
+  /**
+   * The people at the roadside. level 0..1, side -1 left to 1 right. mood: 'cheer', or what they make fun of, 'hurt' or 'losing'.
+   * Returns what they have just begun to call, if anything.
+   */
+  crowd(level, side, inside, loud, moving, mood = 'cheer') {
     if (!this.ctx || this.ctx.state !== 'running' || !this.voices) return null;
     const c = this.ctx;
     const t = c.currentTime;
@@ -113,15 +116,18 @@ export class Sound {
     if (this.fansSide.pan) smooth(this.fansSide.pan, Math.max(-0.85, Math.min(0.85, side)), t, 0.07);
     // A group calls once as the car goes by, some not at all, and never within a quarter of a minute of the last.
     if (level < 0.04) this.group = null;
-    else if (level > 0.07 && !this.group) this.group = { near: 0.1 + Math.random() * 0.3, done: Math.random() < 0.25 };
+    else if (level > 0.07 && !this.group) this.group = { near: 0.1 + Math.random() * 0.3, done: mood === 'cheer' && Math.random() < 0.25 };
     if (!this.group || this.group.done || !moving || loud < 0.1 || level < this.group.near || t < this.nextCall) return null;
     this.group.done = true;
     const { calls } = this.voices;
-    if (!this.deck.length) this.deck = calls.map((_, i) => i).filter((i) => i !== this.lastCall).sort(() => Math.random() - 0.5);
-    this.lastCall = this.deck.pop();
-    const { takes, text } = calls[this.lastCall];
-    if (takes.length) shout(c, this.fansStreet, takes);
-    this.nextCall = t + 15 + Math.random() * 10;
+    const deck = (this.decks[mood] ??= []);
+    if (!deck.length) deck.push(...calls.filter((k) => k.mood === mood && k !== this.lastCall).sort(() => Math.random() - 0.5));
+    this.lastCall = deck.pop();
+    if (!this.lastCall) return null;
+    const { takes, text } = this.lastCall;
+    // Everybody cheers, but a joke is one man's.
+    if (takes.length) shout(c, this.fansStreet, takes, mood === 'cheer' ? undefined : 1);
+    this.nextCall = t + (mood === 'cheer' ? 15 : 11) + Math.random() * 10;
     return text;
   }
 
@@ -327,6 +333,39 @@ export class Sound {
       this.#burst(3400, 0.22, 0.4 * k, 'bandpass');
       if (kind === 'pole') this.#tone('sine', 90, 34, 0.4, 0.6 * k);
     }
+  }
+
+  /** A car blows up. near: 0..1. */
+  explode(near = 1) {
+    const c = this.ctx;
+    if (!c || near <= 0) return;
+    const t = c.currentTime;
+    const roar = (from, to, attack, dur, gain) => {
+      const s = c.createBufferSource();
+      s.buffer = this.noise;
+      s.loop = true;
+      const f = c.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(from, t);
+      f.frequency.exponentialRampToValueAtTime(to, t + dur);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(gain * near, t + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(f).connect(g).connect(this.master);
+      s.start(t, Math.random());
+      s.stop(t + dur + 0.05);
+    };
+    roar(9000, 300, 0.004, 0.4, 1.1); // the crack
+    roar(900, 55, 0.02, 2.6, 1.2); // the blast rolling away
+    roar(2400, 700, 0.5, 4.5, 0.16); // fire
+    this.#tone('sine', 95, 24, 1.1, 1.1 * near);
+    this.#tone('triangle', 58, 20, 1.7, 0.6 * near);
+    for (let i = 0; i < 9; i++) { // pieces coming down
+      const f = 260 + Math.random() * 900;
+      this.#tone('triangle', f, f * 0.95, 0.12 + Math.random() * 0.25, 0.12 * near, 0.5 + Math.random() * 1.7);
+    }
+    this.glass();
   }
 
   glass() {
