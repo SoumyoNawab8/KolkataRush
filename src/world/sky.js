@@ -224,7 +224,7 @@ const cloudMaterial = () =>
             vec3 r = vec3(q.x + q.z * .35, q.z * 1.35, h * 3.);
             float roll = n3(vec3(r.xy / 1500., r.z + seed)) * .50 + n3(vec3(r.xy / 610., r.z)) * .27 + n3(vec3(r.xy / 240., r.z)) * .15 + n3(vec3(r.xy / 95., r.z)) * .08;
             float thin = clamp((roll - .5) * 2.7 + .5, 0., 1.);
-            L = mix(dark, lit, thin * thin * 1.15 + .18 * h) + sunCol * phase * .06 * thin + under * (1. - thin);
+            L = mix(dark, lit, thin * thin * 1.15 + .18 * h) + sunCol * phase * .06 * thin + under * (.12 + 1.5 * (1. - thin) * (1. - thin));
           }
           float a = 1. - exp(-ext);
           sum += L * a * T;
@@ -319,7 +319,9 @@ const domeMaterial = () =>
         float sheetLine = exp( - ridge * 17.0 ) + 0.06 * exp( - ridge * 3.5 );
         float fine = n3( vec3( p.x * 9.0 + warp.x * 14.0, a * 2.0, w * 3.0 ) );
         float patchy = smoothstep( 0.22, 0.62, n3( vec3( p * 0.20 + 3.0, w * 0.6 ) ) );
-        return sheetLine * ( 0.12 + 2.0 * fine * fine ) * patchy;
+        // Overhead one looks up along the rays, and only finer ones keep a curtain from turning into a smear.
+        float hair = n3( vec3( p.x * 31.0 + warp.x * 40.0, a * 5.0, w * 5.0 ) );
+        return sheetLine * ( 0.05 + 3.4 * fine * fine * hair ) * patchy;
       }
       vec3 aurora( vec3 d, float jitter ) {
         vec3 sum = vec3( 0.0 );
@@ -335,8 +337,8 @@ const domeMaterial = () =>
           hue += vec3( 0.9, 0.12, 0.45 ) * ( 1.0 - smoothstep( 0.0, 0.07, t ) ) * 0.5; // a hint of pink at the lower hem
           sum += hue * a * rise;
         }
-        sum *= 0.34 * smoothstep( 0.03, 0.22, d.y );
-        return sum / ( 1.0 + 1.9 * max( sum.g, max( sum.r, sum.b ) ) ); // a bright curtain stays green, it never burns out to white
+        sum *= 0.30 * smoothstep( 0.03, 0.22, d.y ) * ( 1.0 - 0.45 * smoothstep( 0.45, 0.95, d.y ) );
+        return sum / ( 1.0 + 1.5 * max( sum.g, max( sum.r, sum.b ) ) ); // a bright curtain stays green, it never burns out to white
       }
 
       vec4 layer( samplerCube c, vec3 d ) {

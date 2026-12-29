@@ -80,7 +80,11 @@ export function look(time, kind) {
     const p = PALETTE[w.sky];
     const tint = new Color().setRGB(...TINT[time]);
     const c = (k) => new Color(p[k]).multiply(tint);
-    Object.assign(t, { zenith: c('zenith'), mid: c('mid'), horizon: c('horizon'), ground: c('ground'), cloudLit: c('lit'), cloudDark: c('dark'), fog: c('fog'), mistColor: c('fog'), city: c('fog').multiplyScalar(0.72) });
+    // Thinner cloud after dark on a cloudy night: it breaks open, and the night sky with its stars shows between the banks.
+    const broken = kind === 'cloudy' && time === 'night';
+    if (broken) t.vapour = { ...t.vapour, cover: 0.64, thick: 620, sheet: 0.66, cirrus: 0.15 };
+    else Object.assign(t, { zenith: c('zenith'), mid: c('mid'), horizon: c('horizon') });
+    Object.assign(t, { ground: c('ground'), cloudLit: c('lit'), cloudDark: c('dark'), fog: c('fog'), mistColor: c('fog'), city: c('fog').multiplyScalar(0.72) });
     if (time !== 'night') {
       t.light = c('light');
       t.hemiSky.lerp(c('light'), 0.6);
@@ -89,9 +93,9 @@ export function look(time, kind) {
     t.sunPower = 0;
     t.sunGlow.multiplyScalar(kind === 'cloudy' ? 0.22 : 0.05);
     t.cloudSun.multiplyScalar(kind === 'cloudy' ? 0.7 : 0.15);
-    t.cloudUnder.multiplyScalar(time === 'night' ? 0.8 : 0.12);
+    t.cloudUnder.multiplyScalar(broken ? 1.25 : time === 'night' ? 0.8 : 0.12); // lit from below by the town
   }
-  t.stars = w.stars ?? t.stars * (w.sky ? 0 : 1);
+  t.stars = w.stars ?? t.stars * (!w.sky ? 1 : kind === 'cloudy' ? 0.8 : 0);
   for (const [k, v] of Object.entries(w.mul || {})) t[k] *= v;
   for (const [k, v] of Object.entries(w.set || {})) t[k] = v;
   if (w.dark && !base.headlight) {
