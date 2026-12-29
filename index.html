@@ -41,7 +41,7 @@
     <div class="dash">
       <div class="state">
         <span id="dmgText"></span>
-        <svg viewBox="0 0 40 72" aria-hidden="true"><path id="dmg-front" d="M8 18V9q0-6 6-7h12q6 1 6 7v9z"/><path id="dmg-left" d="M7 21h8v28H7z"/><path id="dmg-right" d="M25 21h8v28h-8z"/><path id="dmg-rear" d="M8 52h24v11q0 6-5 7H13q-5-1-5-7z"/></svg>
+        <div class="wreck" aria-hidden="true"><i id="dmg-front"></i><i id="dmg-left"></i><i id="dmg-right"></i><i id="dmg-rear"></i></div>
       </div>
       <div class="readout">
         <div id="gear" class="num" aria-label="Gear">1</div>
@@ -56,7 +56,7 @@
     <div id="drift" aria-hidden="true"></div>
     <div id="toast" role="status"></div>
     <div id="shouts" lang="bn" aria-hidden="true"></div>
-    <div id="count" class="num" role="status"></div>
+    <div id="count" class="num" aria-hidden="true"><b>3</b><b>2</b><b>1</b><b>Go</b></div>
   </div>
 
   <!-- Touch controls -->

@@ -101,7 +101,11 @@ export default {
       const s = track.P.project(x, z).s;
       return [x, z, y + 4.6 * ramp(s, at(1690), at(1800)) * (1 - ramp(s, at(1850), at(1948)))];
     });
-    kit.viaduct(metro, { stations: map.stations });
+    // Beyond the station that is being built in front of Technopolis only the piers stand so far.
+    let run = 0;
+    const cut = metro.findIndex((p, i) => i && (run += Math.hypot(p[0] - metro[i - 1][0], p[1] - metro[i - 1][1])) > map.stations.at(-1).m + 74);
+    kit.viaduct(metro.slice(0, cut + 1), { stations: map.stations.map((q, i, all) => ({ ...q, raw: i === all.length - 1 })) });
+    kit.bareViaduct(metro.slice(cut));
     kit.viaduct(map.line2);
     overDeck(kit, at(5700), at(5835));
     overDeck(kit, at(3372), at(3452), 0.88); // the station box over Street 240
@@ -154,6 +158,7 @@ export default {
     row('planter', 2152, 2200, 3.1, -half + 0.35, Math.PI / 2);
     row('hoarding', 5592, 5700, 2.7, half - 0.55, Math.PI / 2);
     row('cone', 5560, 5592, 4, half - 0.4);
+    for (let s = at(5835) + 6; s < L - 60; s += 2.7) if (Math.abs(s - F) > 9) kit.loose('hoarding', s, half - 0.55, { yaw: Math.PI / 2 });
     row('cone', 1405, 1440, 5, -half + 0.6);
     row('drum', 5005, 5030, 4.5, half - 0.6);
     row('hoarding', 5008, 5026, 2.7, -half + 0.45, Math.PI / 2);

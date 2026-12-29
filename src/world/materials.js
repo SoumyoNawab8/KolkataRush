@@ -4,6 +4,29 @@ import * as THREE from 'three';
 import { FACADE_TILE, railingTexture } from './textures.js';
 import { weather } from './shading.js';
 
+/** Mirror-coated curtain wall: panes that each hang a hair out of true between thin pale mullions, one texture to 8 storeys. */
+function mirrorPanes() {
+  const n = 1024;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d');
+  g.fillStyle = '#dfe6ea';
+  g.fillRect(0, 0, n, n);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const h = ((Math.sin(x * 127.1 + y * 311.7) * 43758.5453) % 1 + 1) % 1;
+      const l = 78 + h * 13 - (y % 2 ? 9 : 0); // the panel across each floor slab is a little darker
+      g.fillStyle = `hsl(205, 12%, ${l}%)`;
+      g.fillRect(x * 64 + 1.5, y * 64 + (y % 2 ? 2 : 1), 61, y % 2 ? 60 : 62);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
 /**
  * Facade material for instanced unit boxes: window size stays constant whatever the building's
  * scale, because UVs are rebuilt from the instance scale in the vertex shader.
@@ -83,6 +106,7 @@ export function createMaterials(tex) {
     facades: {},
     shops: std({ map: tex.shops.map, emissiveMap: tex.shops.lit, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.7 }),
     facadeRing: std({ vertexColors: true, roughness: 0.12, metalness: 0.55, emissive: 0xbfe0d8, emissiveIntensity: 0 }),
+    mirror: std({ vertexColors: true, map: mirrorPanes(), normalMap: tex.facades.blueGlass.normal, normalScale: new THREE.Vector2(0.35, 0.35), emissiveMap: tex.facades.blueGlass.lit, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.09, metalness: 0.88 }),
     marking: std({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     bark: std({ vertexColors: true, map: tex.bark.map, normalMap: tex.bark.normal, roughness: 0.95 }),
     asphalt: std({ map: tex.road.map, color: 0xb9b2a8, roughness: 0.94, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
@@ -107,7 +131,7 @@ export function createMaterials(tex) {
   for (const k of ['kerb', 'concrete', 'parapet', 'viaduct', 'peach', 'plaster']) weather(m[k], 'masonry');
   weather(m.trim, 'facade');
   for (const x of [...Object.values(m.walls), ...Object.values(m.facades)]) weather(x, 'facade');
-  for (const k of ['glass', 'metal', 'facadeRing', 'vehicle']) weather(m[k], 'gloss');
+  for (const k of ['glass', 'metal', 'facadeRing', 'mirror', 'vehicle']) weather(m[k], 'gloss');
   for (const k of Object.keys(tex.foliage)) if (k !== 'litter') weather(m[k], 'leaf');
   weather(m.hedge, 'leaf', { still: true });
   m.blades.color.set('#a9bd78');
@@ -115,7 +139,7 @@ export function createMaterials(tex) {
   Object.assign(m.litter, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.95 });
   weather(m.water, 'water');
   m.detailed = Object.values(m).concat(Object.values(m.walls), Object.values(m.facades)).filter((x) => x.normalMap && x !== m.water);
-  m.windows = [...Object.values(m.facades), ...Object.values(m.walls), m.shops, m.facadeRing];
+  m.windows = [...Object.values(m.facades), ...Object.values(m.walls), m.shops, m.facadeRing, m.mirror];
   m.lightMapped = [m.road, m.wear, m.kerb, m.pavers, m.medianGrass, m.hedge, m.concrete, m.rail, m.parapet];
   m.signs = []; // unlit sign materials registered by the kit, dimmed by day and boosted by night
   return m;

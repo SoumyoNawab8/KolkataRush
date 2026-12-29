@@ -293,10 +293,11 @@ const domeMaterial = () =>
           vec3 s = normalize( cell + 0.25 + 0.5 * h );
           float r = length( cross( d, s ) ) / uPixel;
           vec3 g = hash3( cell.zxy + 19.0 );
-          float mag = pow( g.x, k == 0 ? 9.0 : 4.0 ) * step( k == 0 ? 0.45 : 0.80, h.x );
+          // As in the real sky: for every bright star there are dozens that can hardly be made out.
+          float mag = 0.020 * pow( max( g.x, 0.006 ), - 1.0 ) * step( k == 0 ? 0.55 : 0.78, h.x );
           float twinkle = 0.72 + 0.28 * sin( uClock * ( 3.0 + 6.0 * g.y ) + g.z * 50.0 );
           vec3 hue = mix( vec3( 1.0, 0.80, 0.62 ), vec3( 0.70, 0.82, 1.0 ), g.z );
-          sum += hue * mag * twinkle * exp( - r * r * 0.9 ) * ( k == 0 ? 2.8 : 0.55 );
+          sum += hue * mag * twinkle * exp( - r * r * 1.5 / ( 1.0 + 0.25 * min( mag, 2.5 ) ) ) * ( k == 0 ? 2.2 : 0.8 );
         }
         // The Milky Way: a pale, clotted band, split by dark dust.
         float b = dot( d, normalize( vec3( 0.62, 0.42, -0.66 ) ) );
@@ -315,10 +316,10 @@ const domeMaterial = () =>
         vec2 warp = vec2( n3( vec3( q, w ) ), n3( vec3( q + 5.2, w + 3.0 ) ) ) - 0.5;
         float a = p.y * 0.42 + p.x * 0.16 + warp.y * 2.1 + 0.30 * sin( p.x * 1.1 + warp.x * 5.0 + w );
         float ridge = 1.0 - abs( fract( a * 0.62 ) - 0.5 ) * 2.0;
-        float sheetLine = exp( - ridge * 14.0 ) + 0.10 * exp( - ridge * 3.5 );
+        float sheetLine = exp( - ridge * 17.0 ) + 0.06 * exp( - ridge * 3.5 );
         float fine = n3( vec3( p.x * 9.0 + warp.x * 14.0, a * 2.0, w * 3.0 ) );
         float patchy = smoothstep( 0.22, 0.62, n3( vec3( p * 0.20 + 3.0, w * 0.6 ) ) );
-        return sheetLine * ( 0.25 + 1.5 * fine * fine ) * patchy;
+        return sheetLine * ( 0.12 + 2.0 * fine * fine ) * patchy;
       }
       vec3 aurora( vec3 d, float jitter ) {
         vec3 sum = vec3( 0.0 );
@@ -334,7 +335,8 @@ const domeMaterial = () =>
           hue += vec3( 0.9, 0.12, 0.45 ) * ( 1.0 - smoothstep( 0.0, 0.07, t ) ) * 0.5; // a hint of pink at the lower hem
           sum += hue * a * rise;
         }
-        return sum * 0.30 * smoothstep( 0.03, 0.22, d.y );
+        sum *= 0.34 * smoothstep( 0.03, 0.22, d.y );
+        return sum / ( 1.0 + 1.9 * max( sum.g, max( sum.r, sum.b ) ) ); // a bright curtain stays green, it never burns out to white
       }
 
       vec4 layer( samplerCube c, vec3 d ) {
@@ -353,8 +355,10 @@ const domeMaterial = () =>
           cloud = mix( cloud, layer( cB, d ), uK );
         }
         if ( cloud.a > 0.01 && d.y > -0.01 ) {
-          if ( uStars > 0.0 && d.y > 0.02 ) c += stars( d ) * uStars;
-          if ( uAurora > 0.0 && d.y > 0.03 ) c += aurora( d, fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) * uAurora;
+          vec3 veil = vec3( 0.0 );
+          if ( uAurora > 0.0 && d.y > 0.03 ) veil = aurora( d, fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) * uAurora;
+          c += veil;
+          if ( uStars > 0.0 && d.y > 0.02 ) c += stars( d ) * uStars * exp( - 5.0 * veil.g );
           float sd = dot( d, uSunDir );
           if ( uMoon > 0.5 ) {
             // The moon, a little past full, with its seas; drawn twice its true size, as the eye remembers it.

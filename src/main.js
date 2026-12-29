@@ -147,7 +147,11 @@ class Game {
     await this.view.preparing;
     await step('Rolling out the car', 0.86);
     this.frame(1 / 60);
-    this.view.warm([this.ambient.points, this.ambient.rain, this.ambient.splash, this.fx.water.points, this.cockpit.root]);
+    // Everything that is hidden now and may turn up in the middle of a race.
+    this.view.warm([
+      this.ambient.points, this.ambient.rain, this.ambient.splash, this.fx.water.points, this.cockpit.root,
+      ...this.fx.flames, this.fx.glow, this.car.beam, this.car.tailSpill, ...this.world.breakables.movers,
+    ]);
     await step('Tuning the picture to this machine', 0.94);
     await this.view.measure();
     this.showTier();
@@ -452,6 +456,7 @@ class Game {
       () => ui.checkpoint(-1, 'Biswa Bangla Gate', 61.23, -1.5),
       () => ui.checkpoint(-1, 'Biswa Bangla Gate', 84.56, 0.5),
       () => ui.driftResult(790),
+      () => ui.damage({ front: 0.2, rear: 0.5, left: 0.9, right: 0.2, total: 0.48 }),
       () => ui.shout('সাবাশ!', 0.3, 0.4),
       () => ui.shout('হুররে!', 0.7, 0.4),
     ];
@@ -465,6 +470,7 @@ class Game {
       await new Promise((r) => setTimeout(r, 34));
     }
     document.getElementById('shouts').textContent = '';
+    ui.damage(this.damage);
     ui.resetRace();
     ui.update({ time: 0, car: phys, progress: 0, driftRun: 0 }); // or the next race would open with these numbers
     this.toMenu();

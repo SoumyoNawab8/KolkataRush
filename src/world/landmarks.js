@@ -84,6 +84,37 @@ export function ecoParkGate(kit, s) {
 export function technopolis(kit, x, z, yaw) {
   const { mat, track } = kit;
   const g = kit.prop('technopolis', x, GROUND_Y + 0.15, z, yaw);
+  // Mirror glass in two blues, as in the Street View pictures: sea blue on the left, steel blue on the right, smoky below it.
+  const tone = { left: new THREE.Color('#6fb0c6'), right: new THREE.Color('#a3b0c8'), low: new THREE.Color('#4a566b') };
+  for (const m of g.children) {
+    if (m.material !== mat.walls.blueGlass) continue;
+    const p = m.geometry.attributes.position;
+    const col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i += 3) {
+      const [px, py] = [0, 1, 2].reduce((a, k) => [a[0] + p.getX(i + k) / 3, a[1] + p.getY(i + k) / 3], [0, 0]);
+      for (let k = 0; k < 3; k++) (px < 1.5 ? tone.left : py < 14 ? tone.low : tone.right).toArray(col, (i + k) * 3);
+    }
+    m.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    m.material = mat.mirror;
+  }
+  // What the front carries: pale bands on the right half, a steel truss under it, a rounded bay in the left one.
+  const front = (px) => 19 - ((px - 3.5) * 4) / 36.5;
+  const trim = new GeoBuilder();
+  for (let i = 0; i < 9; i++) trim.box(19 - i * 0.7, 0.42, 0.3, '#e9eef2', 21 + i * 0.35, 20 + i * 3.5, front(21 + i * 0.35) + 0.16, 0, Math.atan(4 / 36.5));
+  for (const y of [14.1, 17.2]) for (const d of [0.4, 3.2]) trim.bar([2, y, front(2) + d], [44, y, front(44) + d], 0.2, '#c9d0d5', 8);
+  for (let k = 0; k < 14; k++) {
+    const [a, b] = [2 + k * 3, 5 + k * 3];
+    trim.bar([a, k % 2 ? 14.1 : 17.2, front(a) + 3.2], [b, k % 2 ? 17.2 : 14.1, front(b) + 3.2], 0.11, '#c9d0d5', 6);
+    trim.bar([a, 14.1, front(a) + 0.4], [a, 14.1, front(a) + 3.2], 0.1, '#c9d0d5', 6);
+  }
+  trim.box(17, 0.6, 3, '#dfe6ea', -22, 27.4, 23.6, 0, -0.09);
+  for (const e of [-1, 1]) trim.box(2.2, 21.4, 0.5, '#16202b', -22 + e * 6.6, 16.4, 22.75 + e * 0.6, 0, -0.09);
+  kit.mesh(trim.build(), mat.trim, { cast: true, parent: g });
+  const bay = new GeoBuilder();
+  const round = new THREE.CylinderGeometry(5.6, 5.6, 21.4, 28, 1, true, -Math.PI / 2, Math.PI);
+  for (let i = 0; i < round.attributes.uv.count; i++) round.attributes.uv.setXY(i, round.attributes.uv.getX(i) * 0.63, round.attributes.uv.getY(i) * 0.764);
+  bay.put(round, '#6fb0c6', -22, 16.4, 22.4, 0, 0, 0, 1, 1, 0.42);
+  kit.mesh(bay.build(), mat.mirror, { cast: true, parent: g });
   const word = textPanel(2048, 200, { items: [{ text: 'TECHNOPOLIS', size: 176, y: 0.54, color: '#ffffff', max: 0.96 }] });
   const lit = kit.signMaterial(word, { transparent: true });
   const top = kit.mesh(new THREE.PlaneGeometry(27, 2.9), lit, { parent: g, receive: false });

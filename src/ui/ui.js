@@ -45,9 +45,9 @@ export class UI {
   damage(d) {
     for (const k of ['front', 'rear', 'left', 'right']) {
       const v = d[k];
-      $(`dmg-${k}`).setAttribute('class', v < 0.04 ? '' : v < 0.35 ? 'light' : v < 0.7 ? 'mid' : 'bad');
+      this.#set(`dmg-${k}`, v < 0.04 ? '' : v < 0.35 ? 'light' : v < 0.7 ? 'mid' : 'bad', (c) => ($(`dmg-${k}`).className = c));
     }
-    $('dmgText').textContent = d.total < 0.02 ? '' : `Damage ${Math.round(d.total * 100)}%`;
+    this.#set('dmgText', d.total < 0.02 ? '' : `Damage ${Math.round(d.total * 100)}%`, (v) => ($('dmgText').textContent = v));
   }
 
   /** Builds a segmented control. */
@@ -165,7 +165,7 @@ export class UI {
   resetRace() {
     for (const p of this.pins) p.classList.remove('done');
     for (const id of ['split', 'drift', 'toast']) this[id].classList.remove('on');
-    this.count.textContent = '';
+    this.countdown('');
     this.shown = {};
   }
 
@@ -239,10 +239,7 @@ export class UI {
   }
 
   countdown(text) {
-    this.count.textContent = text;
-    this.count.classList.remove('pop');
-    void this.count.offsetWidth; // restart the animation
-    this.count.classList.add('pop');
+    for (const b of this.count.children) b.classList.toggle('pop', b.textContent === text);
   }
 
   results({ time, best, previous, isBest, splits, topSpeed, drift, finishName, damage, broken, bill }) {

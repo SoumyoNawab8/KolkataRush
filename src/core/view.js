@@ -133,10 +133,17 @@ export class View {
       seen.push([o, o.frustumCulled]);
       o.frustumCulled = false;
     });
+    // Far stretches of the road are hidden: one mesh of each kind found there is enough.
+    const kinds = new Set();
+    const kind = (o) => [].concat(o.material).map((m) => m.uuid).join() + !!o.isInstancedMesh + !!o.instanceColor + Object.keys(o.geometry.attributes).join() + o.receiveShadow;
+    const hidden = seen.map(([o]) => o).filter((o) => o.geometry && !o.visible && !extra.includes(o));
+    seen.forEach(([o]) => o.geometry && o.visible && kinds.add(kind(o)));
+    const samples = hidden.filter((o) => !kinds.has(kind(o)) && kinds.add(kind(o)));
     const shown = extra.map((o) => o.visible);
-    extra.forEach((o) => (o.visible = true));
+    extra.concat(samples).forEach((o) => (o.visible = true));
     this.render();
     seen.forEach(([o, c]) => (o.frustumCulled = c));
+    samples.forEach((o) => (o.visible = false));
     extra.forEach((o, i) => (o.visible = shown[i]));
   }
 

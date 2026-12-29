@@ -751,19 +751,19 @@ function lampPools() {
   );
 }
 
+/** Light spilling round a lamp: falls off like the real thing, without a step or an edge, so eight bits would not do. */
 function glow() {
-  return toTexture(
-    canvas(128, 128, (g, w, h) => {
-      const grd = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-      grd.addColorStop(0, 'rgba(255,255,255,1)');
-      grd.addColorStop(0.12, 'rgba(255,255,255,.62)');
-      grd.addColorStop(0.4, 'rgba(255,255,255,.14)');
-      grd.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = grd;
-      g.fillRect(0, 0, w, h);
-    }),
-    { repeat: false }
-  );
+  const n = 128;
+  const px = new Uint16Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    const r2 = Math.min(1, (((i % n) - 63.5) ** 2 + (Math.floor(i / n) - 63.5) ** 2) / 63 ** 2);
+    px.fill(THREE.DataUtils.toHalfFloat(1), i * 4, i * 4 + 3);
+    px[i * 4 + 3] = THREE.DataUtils.toHalfFloat((1 / (1 + 190 * r2) + 0.012) * (1 - r2) ** 3);
+  }
+  const t = new THREE.DataTexture(px, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
 }
 
 function softDisc() {

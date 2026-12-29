@@ -9,12 +9,13 @@ packed into JavaScript, so the game makes no network requests.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the
 Open Database License (ODbL). Google Street View was used only as something to look at; none of its images or data
-are in the project. About a hundred and fifty of the 2,162 mapped buildings have the height, colour and kind of front seen
+are in the project. About 170 of the 2,162 mapped buildings have the height, colour and kind of front seen
 there (`src/tracks/data/street-view.js`). They are the ones that count from the road: together with the landmarks they
 make up roughly 80 per cent of the building front a driver sees ahead. Heights were worked out from the angle of the
 roof line, so they are good to a storey or two. Their windows are still drawn from nine general patterns, not copied one by one, and the
 buildings behind them, shop signs, adverts and single trees are typical of the area. OpenStreetMap lists no traffic
-lights here, so signals are placed at the mapped junctions.
+lights here, so signals are placed at the mapped junctions. The metro station beside Technopolis is
+still a bare concrete frame, as in the pictures taken there.
 
 ## Play
 

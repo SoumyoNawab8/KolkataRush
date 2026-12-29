@@ -30,6 +30,7 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 const UP = new THREE.Vector3(0, 1, 0);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 const unflatten = (f) => {
   const pts = [];
@@ -703,6 +704,11 @@ export class CityKit {
 
     for (const st of stations) {
       const at = (m) => line.at(Math.min(line.length - 1, Math.max(0, m)));
+      if (st.raw) {
+        this.#stationShell(at, st.m, reach, bay);
+        for (let d = -reach + bay / 2; d < reach; d += bay) support(st.m + d, 8.2, 0);
+        continue;
+      }
       for (let d = -reach + bay / 2; d < reach; d += bay) {
         const p = at(st.m + d);
         this.place('station', p.x, p.y, p.z, p.heading, home(p.x, p.z), [1, 1, 1.02]);
@@ -728,6 +734,80 @@ export class CityKit {
     return line;
   }
 
+
+  /** A station that is only a frame yet: two raw slabs, columns with their steel standing out of the top, scaffolding. */
+  #stationShell(at, middle, reach, bay) {
+    const b = new GeoBuilder();
+    const steel = new GeoBuilder();
+    const raw = ['#b5a68c', '#ab9b80', '#bdaf97', '#a8997f'];
+    let k = 0;
+    for (let d = -reach + bay / 2; d < reach; d += bay, k++) {
+      const p = at(middle + d);
+      const m = new THREE.Matrix4().compose(V(p.x, p.y, p.z), new THREE.Quaternion().setFromAxisAngle(UP, p.heading), V(1, 1, 1));
+      const box = (w, h, l, x, y, z, c = raw[k % 4]) => b.add(new THREE.BoxGeometry(w, h, l).translate(x, y, z), c, m);
+      const q = (x, y, z) => V(x, y, z).applyMatrix4(m).toArray();
+      box(19, 0.5, bay + 0.1, 0, -5.4, 0);
+      for (const e of [-1, 1]) {
+        box(0.8, 1.7, bay + 0.1, e * 9.2, -5.9, 0, raw[(k + 1) % 4]);
+        if (k % 4 !== 3) box(0.8, 1.5, bay + 0.1, e * 9.2, -0.6, 0, raw[(k + 2) % 4]);
+      }
+      for (const z of [-bay / 2 + 1, 0]) {
+        box(18, 1.3, 0.7, 0, -6.2, z, raw[(k + 3) % 4]);
+        if (k % 4 !== 3) box(18, 1.1, 0.7, 0, -0.7, z);
+        for (const e of [-1, 1]) {
+          box(1.1, 6.2, 1.1, e * 8.5, -2.6, z, raw[(k + 2) % 4]);
+          if (k % 3 !== 1) for (let i = 0; i < 8; i++) {
+            const x = e * 8.5 + ((i % 3) - 1) * 0.4;
+            const c = z + (Math.floor(i / 3) - 1) * 0.4;
+            steel.bar(q(x, 0.3, c), q(x + 0.04 * i, 2.6 + (i % 3) * 0.25, c), 0.035, '#6e4a36', 4);
+          }
+        }
+      }
+      if (k % 4 !== 3) box(18, 0.35, bay + 0.1, 0, 0, 0, raw[(k + 1) % 4]);
+      // Props and planks in every other bay, green netting along the edge of the upper slab.
+      if (k % 2) for (let i = 0; i < 9; i++) for (const e of [-1, 1]) steel.bar(q(e * 9.4, -5, -8 + i * 2), q(e * 9.4, -1.2, -8 + i * 2), 0.05, '#77706a', 5);
+      if (k % 2) for (const e of [-1, 1]) for (const y of [-3.9, -2.4]) steel.bar(q(e * 9.45, y, -9), q(e * 9.45, y, 9), 0.05, '#8a7f74', 5);
+      if (k % 4 === 2) for (const e of [-1, 1]) box(0.06, 1.2, bay - 3, e * 9.7, 0.7, 0, '#4f7d5e');
+      this.block(p.x, p.z, 10);
+    }
+    this.mesh(b.build(), this.mat.trim, { cast: true });
+    this.mesh(steel.build(), this.mat.paint, { cast: true });
+  }
+
+  /** Where the metro is still being built: hammerhead piers waiting for their track, one with the red formwork still on it. */
+  bareViaduct(points, every = 28) {
+    const { track } = this;
+    const col = (k) => Float32Array.from(points, (p) => p[k]);
+    const line = new Path(col(0), col(1), col(2));
+    const base = new GeoBuilder();
+    const steel = new GeoBuilder();
+    let k = 0;
+    for (let m = 10; m < line.length - 5; m += every) {
+      const d = [0, 4, -4, 8, -8, 12, -12].find((e) => {
+        const p = line.at(Math.min(line.length - 1, Math.max(0, m + e)));
+        return track.clearance(p.x, p.z) > 1.9;
+      });
+      if (d === undefined) continue;
+      const p = line.at(Math.min(line.length - 1, Math.max(0, m + d)));
+      const s = track.P.project(p.x, p.z).s;
+      this.place('pier', p.x, p.y - 2.2, p.z, p.heading, s);
+      this.block(p.x, p.z, 2.4);
+      for (let i = 0; i < 14; i++) base.put(new THREE.CylinderGeometry(1.75, 1.95, 1.5, 2, 1, true, (i * Math.PI) / 7, Math.PI / 7), i % 2 ? '#d9a91f' : '#2a2824', p.x, GROUND_Y + 0.75, p.z);
+      base.cyl(1.75, 1.75, 0.05, '#a9a498', p.x, GROUND_Y + 1.5, p.z, 28);
+      if (k++ % 3 === 1) {
+        const at = new THREE.Matrix4().compose(V(p.x, p.y - 2.2, p.z), new THREE.Quaternion().setFromAxisAngle(UP, p.heading), V(1, 1, 1));
+        const q = (x, y, z) => V(x, y, z).applyMatrix4(at).toArray();
+        for (const x of [-2.2, 2.2]) for (const z of [-1.2, 1.2]) steel.bar(q(x, -0.4, z), q(x * 0.8, 5.2, z), 0.11, '#7d2f23', 5);
+        for (let y = 0; y < 5; y += 1.25) for (const z of [-1.2, 1.2]) {
+          steel.bar(q(-2.2, y, z), q(2.2, y, z), 0.08, '#8d3a2a', 5);
+          steel.bar(q(-2.1, y, z), q(2.1, y + 1.25, z), 0.06, '#7d2f23', 5);
+        }
+        steel.box(4.6, 0.16, 2.8, '#5c4a3e', ...q(0, 2.5, 0), 0, p.heading);
+      }
+    }
+    if (!base.empty) this.mesh(base.build(), this.mat.paint, { cast: true });
+    if (!steel.empty) this.mesh(steel.build(), this.mat.paint, { cast: true });
+  }
 
   /** Black and yellow arrow boards along the outside of a sharp right-hander. */
   chevrons(from, to, every = 7) {
@@ -969,6 +1049,15 @@ export class CityKit {
           bump(trim, e, -0.3, e.l + 0.3, top - 1.5, top + 1.7, 0.3, c, -0.2);
           const n = Math.max(1, Math.round(e.l / 1.5));
           for (let k = 0; k < n; k++) bump(trim, e, ((k + 0.2) * e.l) / n, ((k + 0.8) * e.l) / n, top + 1.7, top + 2.6, 0.3, c, -0.1);
+        }
+      }
+      if (look.frame) {
+        // An open concrete frame standing on the roof.
+        const c = new THREE.Color(look.frame);
+        for (const e of edges) {
+          bump(trim, e, -0.2, e.l + 0.2, top + 3.4, top + 4.1, 0.5, c, -0.5);
+          const n = Math.max(2, Math.round(e.l / 5));
+          for (let k = 0; k <= n; k++) bump(trim, e, Math.min(e.l - 0.5, (k * e.l) / n), Math.min(e.l, (k * e.l) / n + 0.5), top, top + 3.4, 0.45, c, -0.45);
         }
       }
       if (look.circuit) {
