@@ -414,12 +414,13 @@ const alpona = () => painted(512, 512, (g) => {
 });
 
 /** Pump house of the canal department: sky blue with white ornament and a steel shutter. */
-function pumpHouse(kit, s, tex, { side = 'right', lat = 9, w = 6.5, h = 4.2, d = 5 } = {}) {
+function pumpHouse(kit, s, tex, { side = 'right', lat = 9, w = 6.5, h = 4.2, d = 5, tank = false } = {}) {
   const g = facing(kit, s, side, lat);
   const b = g.on('trim');
   b.box(w, h, d, '#4fa6d8', 0, h / 2, -d / 2);
   b.box(w + 0.8, 0.22, d + 0.8, '#eef0ea', 0, h + 0.1, -d / 2);
   b.box(w + 0.04, 0.5, d + 0.04, '#2f6f9c', 0, 0.25, -d / 2);
+  if (tank) b.cyl(0.62, 0.7, 1.3, '#1f5fc0', w * 0.2, h + 0.85, -d / 2, 18);
   const p = g.on('paint');
   p.box(w * 0.34, h * 0.68, 0.08, '#8e979b', w * 0.26, h * 0.36, 0.03);
   for (let y = 0.2; y < h * 0.68; y += 0.17) p.box(w * 0.34, 0.03, 0.05, '#727c81', w * 0.26, y, 0.07);
@@ -900,6 +901,39 @@ function barricades(strip, list) {
   }
 }
 
+/** Steel crowd barriers side by side: blue frames, grey bars, a notice on every other one. */
+function steelBarriers(strip, from, to, lat) {
+  const { kit } = strip;
+  for (let s = from, k = 0; s < to; s += 2.4, k++) {
+    const p = strip.pen('paint', s, kit.matrix(s, lat, { yaw: -Math.PI / 2 + (((k * 5) % 7) - 3) * 0.03, y: PATH }));
+    const c = k % 3 ? '#9aa1a5' : '#2f7fb8';
+    for (const x of [-1.05, 1.05]) {
+      p.box(0.05, 1.15, 0.05, c, x, 0.6, 0);
+      p.box(0.05, 0.05, 0.6, c, x, 0.04, 0);
+    }
+    for (const y of [0.22, 1.15]) p.box(2.1, 0.05, 0.05, c, 0, y, 0);
+    if (k % 2) {
+      p.box(1.7, 0.62, 0.03, '#f1f2ef', 0, 0.72, 0);
+      for (const e of [-1, 1]) for (const [w, y] of [[1.2, 0.84], [0.7, 0.62]]) p.box(w, 0.1, 0.01, '#c23327', 0, y, e * 0.02);
+    } else for (let x = -0.9; x < 1; x += 0.18) p.box(0.025, 0.92, 0.025, c, x, 0.68, 0);
+  }
+}
+
+/** Beige railing on both edges of the median, below the station. */
+function medianRailings(strip, from, to) {
+  const { kit } = strip;
+  const { half } = kit.track;
+  for (let s = from; s < to; s += 3) {
+    const gap = kit.medianGap[kit.track.P.indexAt(s)];
+    for (const lat of [half + 0.75, half + gap - 0.1]) {
+      const p = strip.pen('paint', s, kit.matrix(s, lat, { yaw: Math.PI / 2, y: PATH }));
+      p.box(0.09, 1.5, 0.09, '#a99c85', 1.5, 0.75, 0);
+      for (const y of [0.25, 1.35]) p.box(3, 0.055, 0.055, '#b8ab93', 0, y, 0);
+      for (let x = -1.38; x < 1.4; x += 0.23) p.box(0.03, 1.12, 0.03, '#b8ab93', x, 0.8, 0);
+    }
+  }
+}
+
 /** Threads of small lights hung on the metro piers beside the road. */
 function fairyLights(kit, strip, from, to) {
   const { half } = kit.track;
@@ -1284,6 +1318,7 @@ export function saltLake(kit, map, { orange }) {
   bendWorks(kit, strip, at(6540), at(6606));
   pumpHouse(kit, at(6592), blue, { lat: 7.5 });
   pumpHouse(kit, at(6612), blue, { lat: 7.5, w: 4, h: 3.2, d: 3.4 });
+  pumpHouse(kit, at(7560), blue, { lat: 18.4, w: 9, h: 7.6, d: 4.5, tank: true });
   clockPost(kit, at(6640), beyond(kit, at(6640), 'right', 2.6));
   powerLine(kit, [[at(6470), -54], [at(6566), -34], [at(6806), -76]], 31);
   strip.along(at(6626), at(6760), 'right', 6.2, 3, (on) => {
@@ -1322,6 +1357,9 @@ export function saltLake(kit, map, { orange }) {
   fairyLights(kit, strip, at(7960), at(8040));
 
   nalbanStation(kit, strip, at(map.beyond.stations[1].s));
+  steelBarriers(strip, at(8138), at(8186), half + 0.9);
+  medianRailings(strip, at(8192), at(8346));
+  steelBarriers(strip, at(8448), at(8482), half + 0.9);
   foodStalls(kit, at(8384), at(8424));
   wall(strip, 'coral', at(8346), at(8440), 'left', 24);
 
@@ -1350,7 +1388,7 @@ export function saltLakeGreen(kit, map) {
 
   // Where the median is a garden it has a clipped hedge along each kerb.
   const clipped = [[-0.55, 0.12], [-0.5, 0.78], [-0.36, 0.88], [0.36, 0.88], [0.5, 0.78], [0.55, 0.12]];
-  const bare = (i) => P.s[i] < at(7742) || P.y[i] > 0.12 || kit.medianGap[i] < 4;
+  const bare = (i) => P.s[i] < at(7742) || (P.s[i] > at(8134) && P.s[i] < at(8348)) || (P.s[i] > at(8444) && P.s[i] < at(8486)) || P.y[i] > 0.12 || kit.medianGap[i] < 4;
   for (const [path, sign] of [[P, 1], [O, -1]]) kit.mesh(sweep(path, clipped.map(([l, h]) => [l + sign * (half + 1.25), h]), { vScale: 2.6, uScale: 2.6, skip: bare, mirror: sign < 0, lampS: P.s }), kit.mat.hedge, { cast: true });
   // A lower one close behind the kerb, broken here and there, where the verge is planted.
   const low = [[-0.4, 0.12], [-0.36, 0.55], [-0.24, 0.62], [0.24, 0.62], [0.36, 0.55], [0.4, 0.12]];
@@ -1394,6 +1432,11 @@ export function saltLakeGreen(kit, map) {
   // The bank of the canal is a grove of tall palms, thick enough to hide the far shore.
   kit.scatter({ from: at(6500), to: at(7050), count: 520, side: 'right', near: 8, far: 36, kinds: ['coconut', 'coconut', 'royal_palm', 'coconut', 'kadam', 'rain_tree'], scale: [1, 1.45] });
   kit.scatter({ from: at(7700), to: L - 6, count: 430, side: 'right', near: 5.2, far: 16, kinds: ['coconut', 'coconut', 'royal_palm', 'coconut', 'neem', 'banana'], scale: [0.95, 1.4] });
+  // Across the water stands a wall of coconut palms with leafy trees below, so that no houses show from the road.
+  kit.scatter({ from: at(6555), to: at(7110), count: 330, side: 'right', near: 18.5, far: 30, kinds: ['coconut', 'rain_tree', 'coconut', 'kadam', 'royal_palm', 'neem', 'coconut'], scale: [1.2, 1.65] });
+  kit.scatter({ from: at(7110), to: at(7760), count: 330, side: 'right', near: 26, far: 38, kinds: ['coconut', 'coconut', 'rain_tree', 'coconut', 'kadam', 'royal_palm'], scale: [1.25, 1.7] });
+  // Scrub on the grassland below the flyover.
+  kit.scatter({ from: at(7480), to: at(7700), count: 170, side: 'left', near: 6.8, far: 46, kinds: ['shrub', 'shrub', 'kadam', 'small_tree', 'neem', 'shrub', 'date_palm'], scale: [0.8, 1.35] });
   // Old trees leaning over the wall along the slip road.
   for (const [a, b] of [[7690, 7892], [7905, 8280]]) kit.scatter({ from: at(a), to: at(b), count: Math.round((b - a) * 0.5), side: 'left', near: 20.6, far: 31, kinds: ['rain_tree', 'neem', 'royal_palm', 'rain_tree2', 'kadam', 'coconut'], scale: [0.95, 1.3] });
 

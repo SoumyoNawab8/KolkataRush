@@ -68,6 +68,11 @@ export function looseProps(mat, half) {
   const head = new THREE.Shape([[-1.15, -2.15], [1.15, -2.15], [2.05, -1.05], [2.05, -0.2], [-2.05, -0.2], [-2.05, -1.05]].map(([x, y]) => new THREE.Vector2(x, y)));
   capped.add(new THREE.ExtrudeGeometry(head, { depth: 2.3, bevelEnabled: false }).translate(0, 0, -1.15), '#cbbd9f');
   for (const x of [-1.5, 1.5]) capped.box(0.8, 0.22, 0.8, '#55524d', x, -0.1, 0);
+  // Round yellow emblem on both faces.
+  for (const e of [-1, 1]) {
+    capped.add(new THREE.CircleGeometry(0.3, 18).rotateY(e > 0 ? 0 : Math.PI).translate(0, -1.1, e * 1.16), '#e0a32c');
+    capped.add(new THREE.RingGeometry(0.12, 0.19, 14).rotateY(e > 0 ? 0 : Math.PI).translate(0, -1.1, e * 1.165), '#6b3a1c');
+  }
   const foot = new GeoBuilder();
   foot.cyl(1.32, 1.42, 1.5, '#b3ab9b', 0, 0.15, 0, 28);
 

@@ -40,6 +40,17 @@ class Model(Model):
         super().box(w, h, d, col, *k, **kw)
 
 
+def fit(m, z, y=()):
+    """Moves the finished body onto published measurements: z and y are (from, to) pairs, straight lines between them.
+    Pairs either side of an axle that move together carry the wheel along without squashing it."""
+    def to(knots, v):
+        for (a, p), (b, q) in zip(knots, knots[1:]):
+            if v <= b or (b, q) == knots[-1]: return p + (v - a) * (q - p) / (b - a)
+    for p in m.v:
+        p.z = to(z, p.z)
+        if y: p.y = to(y, p.y)
+
+
 # ---------------------------------------------------------------- tools
 
 def curve(*pts):
@@ -478,6 +489,9 @@ def tallboy(taxi):
             for x0, x1 in ((-.42, -.2), (.42, .2), (0, -.2), (0, .2)): cut([(x0 - .008, .2), (x0 + .008, .2), (x1 + .008, .98), (x1 - .008, .98)], .38)
             p = side(-.02, .84, .007)
             text(m, 'YATRI SHATHI', .06, (p.x * s, p.y, .42), r, '#17181b', wide=.52)
+    # Published: 3.655 long, 1.62 wide, 1.675 high over the rails, wheelbase 2.435.
+    lo, hi = min(p.z for p in m.v), max(p.z for p in m.v)
+    fit(m, [(lo, -1.8275), (-1.54, -1.5575), (-.86, -.8775), (.86, .8775), (1.54, 1.5575), (hi, 1.8275)], [(0, 0), (.9, .9), (1.647, 1.675), (2, 2.04)])
     OUT.append(m.done(.5, .5))
 
 
@@ -704,6 +718,9 @@ def minibus():
 
 # ---------------------------------------------------------------- auto-rickshaw
 
+AUTO_TALL = [(0, 0), (1.0, 1.0), (1.758, 1.70), (2, 1.94)]
+
+
 def auto():
     """Three-wheeled auto: green tub and nose, black ribbed face, yellow canvas hood on a thin black frame."""
     m = Model('auto')
@@ -848,6 +865,9 @@ def auto():
     m.box(.5, .3, .06, '#222326', 0, .78, -.06, bevel=.02)
     m.tube([(0, .5, .82), (0, 1.0, .66)], .025, '#33363a', seg=6)
     m.tube([(-.3, 1.0, .56), (-.12, 1.03, .66), (.12, 1.03, .66), (.3, 1.0, .56)], .015, '#2b2d30', seg=6)
+    # Published: 2.635 long, 1.30 wide, 1.70 high, wheelbase 2.0.
+    lo, hi = min(p.z for p in m.v), max(p.z for p in m.v)
+    fit(m, [(lo, -1.28), (-1.16, -1.18), (-.7, -.72), (.8, .82), (1.24, 1.26), (hi, 1.355)], AUTO_TALL)
     OUT.append(m.done(.5, .5))
 
     # The man who drives it, on his own so that a parked auto can stand empty.
@@ -866,6 +886,7 @@ def auto():
         m.tube([(s * .29, .99, .42), (s * .29, 1.01, .55)], [.034, .03], skin, seg=8, cap=True)
         m.tube([(s * .08, .74, .14), (s * .13, .74, .46), (s * .13, .4, .5)], [.085, .07, .055], trousers, seg=8)
         m.box(.09, .06, .22, '#4a3423', s * .13, .345, .55, bevel=.02)
+    fit(m, [(-1, -1), (1, 1)], AUTO_TALL)  # sits under the same hood
     OUT.append(m.done(.5, .5))
 
 
