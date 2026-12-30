@@ -343,6 +343,7 @@ class Game {
     on('btnResume', () => this.resume());
     on('btnQuit', () => this.toMenu());
     on('btnMenu', () => this.toMenu());
+    on('btnUpright', () => this.toMenu());
     on('btnPause', () => this.pause());
     on('btnCamera', () => this.switchCamera());
     on('btnMute', () => this.toggleMute());
@@ -376,10 +377,12 @@ class Game {
     addEventListener('blur', () => this.state === 'race' && !this.debug && this.pause());
 
     const portrait = matchMedia('(orientation: portrait)');
+    // The menus work either way up. Only driving needs the width: a phone turned upright on the road pauses the race, and
+    // a race started or resumed upright waits behind the prompt until the phone is turned.
     const check = () => {
-      const block = this.touch && portrait.matches;
-      ui.rotate.hidden = !block;
-      if (block && this.state === 'race') this.pause();
+      const was = this.upright;
+      this.upright = this.touch && portrait.matches;
+      if (this.upright && !was && this.state === 'race') this.pause();
     };
     portrait.addEventListener?.('change', check);
     addEventListener('resize', check);
@@ -996,7 +999,9 @@ class Game {
 
   frame(dt) {
     const { phys, pose, state } = this;
-    const live = state === 'race' || state === 'finished' || state === 'wrecked';
+    const turn = this.upright && state === 'race';
+    if (this.ui.rotate.hidden === turn) this.ui.rotate.hidden = !turn;
+    const live = (state === 'race' && !turn) || state === 'finished' || state === 'wrecked';
     if (state === 'wrecked') {
       // The first moment of the blast is seen in slow motion.
       this.blastAt = (this.blastAt || 0) + dt;
