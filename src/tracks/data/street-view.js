@@ -84,9 +84,9 @@ export const SEEN = {
   '-5815,-2198': [14, 6, '#f7f6f2'],
   '-8248,-863': [15, 6, '#f5e6de'],
   '-20475,-3928': [11, 6, '#f7f6f2'],
-  '-20976,-3858': [11, 6, '#f7f6f2'],
+  '-20976,-3858': [11, 6, '#f7f6f2', { shop: false }],
   '-19492,-4539': [12, 6, '#e2e4e2'],
-  '-20512,-4329': [13, 6, '#f7f6f2'],
+  '-20512,-4329': [13, 6, '#f7f6f2', { shop: false }],
   '-23819,-1629': [5, 6, '#f7f6f2'],
   '2479,786': [17, 6, '#e2e4e2'],
   '-7784,-2114': [16, 2, '#6f9c86', {net: true}], // towers going up behind green netting
@@ -117,7 +117,7 @@ export const SEEN = {
   '1777,-11536': [8, 7, '#eadccf'],
   '2404,-9375': [3, 1, '#c9a58c', { shop: false, on: [[274, -919, 22, 22, 80, 9, 3, '#3d6fcf', { circuit: '#eef3f4' }]] }], // blue glass with white circuit lines, missing from the map
   '1049,-5183': [3, 6, '#efe6d8'],
-  '1141,-5449': [4, 7, '#ead9c4'],
+  '1141,-5449': [8, 7, '#ead9c4', { shop: false }],
   '573,-5298': [7, 6, '#f7f6f2'],
   '648,-4977': [5, 6, '#f7f6f2'],
   '-1403,505': [6, 1, '#d08d78', { shop: false }], // the brick-red and beige houses of CB Block behind the green mound
@@ -140,12 +140,12 @@ export const SEEN = {
   '-14280,-4744': [5, 8, '#eadcd2', { shop: false }], // City Centre 2
   // Nazrul Tirtha and the housing before it.
   '-20189,-4964': [10, 6, '#f7f6f2'],
-  '-21776,-3901': [5, 6, '#f7f6f2'],
-  '-21250,-3890': [5, 6, '#f7f6f2'],
+  '-21776,-3901': [2, 6, '#f7f6f2', { shop: false, on: [[-2170.6, -387.7, 13.6, 13, 0, 3, 6, '#f7f6f2', { base: 2 }]] }],
+  '-21250,-3890': [2, 6, '#f7f6f2', { shop: false, on: [[-2118, -387, 13.6, 13, 0, 3, 6, '#f7f6f2', { base: 2 }]] }],
   '-21354,-4165': [5, 6, '#f7f6f2'],
   '-21337,-4384': [5, 6, '#f7f6f2'],
-  '-21500,-3878': [5, 6, '#f7f6f2'],
-  '-23329,-4263': [7, 4, '#ffffff', { shop: false, on: [[-2256, -415, 34, 26, -7, 18, 4, '#cfe3dc', { base: 7 }]] }], // white decks with a curved glass tower
+  '-21500,-3878': [2, 6, '#f7f6f2', { shop: false, on: [[-2143, -385.8, 13.6, 13, 0, 3, 6, '#f7f6f2', { base: 2 }]] }],
+  '-23329,-4263': [7, 4, '#ffffff', { shop: false, on: [[-2256, -415, 34, 26, -7, 14, 4, '#cfe3dc', { base: 7 }]] }], // white decks with a curved glass tower
   '-25185,-4486': [4, 6, '#dfe0d8', { shop: false }],
   // Mahishbathan.
   '-26688,-3261': [5, 1, '#f3c3a4', { shop: false }],
@@ -248,6 +248,9 @@ export const SEEN = {
   '-38479,-4434': [5, 6, '#e6dcc4', { shop: false }],
   '-38506,-4789': [5, 6, '#e6dcc4', { shop: false }],
   '-38624,-4789': [5, 6, '#e6dcc4', { shop: false }],
+  '-22011,-3941': [2, 6, '#f7f6f2', { shop: false, on: [[-2194.1, -391.6, 13.6, 13, 0, 3, 6, '#f7f6f2', { base: 2 }]] }],
+  '2171,-12234': [6, 6, '#eef0f0', { shop: false }],
+  '2079,-11601': [5, 7, '#e6d8bf', { shop: false }],
   '-38888,-4453': [5, 6, '#dfe0cc', { shop: false }],
 };
 
@@ -267,6 +270,7 @@ export const UNMAPPED = [
 
 /** The same for buildings whose place was read off satellite pictures: [x, z, length, depth, degrees, storeys, style, tint, options], in metres. */
 export const UNMAPPED_AT = [
+  [213, -1205, 13, 14, 32, 6, 6, '#a9685a', { shop: false }], // red-brown block beside the hoarding on the cleared ground
   [-3555, -291, 20, 12, 21, 5, 7, '#cfa794', { shop: false }], // brown and cream block behind the police post
   [321, -645, 88, 20, 106.3, 9, 2, '#eef1f4'], // the two wings of the round-cornered office by the canal
   [392, -682, 92, 20, 16.3, 9, 2, '#eef1f4'],

@@ -395,6 +395,66 @@ export function fillingStation(kit, x, z) {
   g.done();
 }
 
+/** White gatehouse of a housing estate: chamfered arches under tiled roofs, a high one for cars and lower ones beside it. */
+export function estateGate(kit, x, z) {
+  const g = siteAt(kit, x, z, { reach: 260 });
+  const b = g.on('trim');
+  const [white, tile, iron] = ['#f1f1ec', '#a4503c', '#23262a'];
+  const D = 2.6;
+  // [middle, clear width, height of the beam]
+  for (const [cx, w, h] of [[0, 7, 5.4], [-5.9, 3.2, 4], [5.7, 2.8, 3.6]]) {
+    const c = Math.min(1.5, w * 0.28);
+    for (const e of [-1, 1]) {
+      b.box(0.6, h - c, D, white, cx + e * (w / 2 + 0.3), (h - c) / 2, 0);
+      const slope = Math.hypot(c + 0.3, c);
+      const tilt = -e * Math.atan2(c, c + 0.3);
+      b.box(slope + 0.3, 0.55, D, white, cx + e * (w / 2 + 0.3 - c / 2), h - c / 2, 0, 0, 0, tilt);
+      b.box(slope + 0.5, 0.14, D + 0.5, tile, cx + e * (w / 2 + 0.45 - c / 2), h - c / 2 + 0.4, 0, 0, 0, tilt);
+    }
+    b.box(w - 2 * c + 0.6, 0.9, D, white, cx, h - 0.05, 0);
+    b.box(w - 2 * c + 0.9, 0.12, D + 0.5, tile, cx, h + 0.45, 0);
+  }
+  // Watchman's room and the dark stone wall with the name.
+  for (const [cx, w, dark] of [[-10.4, 5, true], [9.4, 3.6, false]]) {
+    b.box(w, 2.7, D, white, cx, 1.35, 0);
+    b.box(w - 0.7, 2.2, 0.1, dark ? '#2b2e31' : '#59656a', cx, 1.35, D / 2 + 0.03);
+    b.box(w + 0.6, 0.16, D + 0.7, tile, cx, 2.8, 0);
+  }
+  for (const [cx, w] of [[-2.6, 2.4], [2.6, 2.4], [-5.9, 3]]) {
+    for (const y of [0.25, 1.1, 1.95]) b.box(w, 0.07, 0.07, iron, cx, y, -0.6);
+    for (let i = 0; i <= 12; i++) b.box(0.035, 2, 0.035, iron, cx - w / 2 + (i * w) / 12, 1.05, -0.6);
+  }
+  g.sign(textPanel(512, 128, { items: [{ text: 'অনিমিখা', bengali: true, size: 88, y: 0.52, color: '#f4f4f0' }] }), 3.9, 1, -10.4, 1.35, D / 2 + 0.1, 0, { transparent: true, boost: 0.9 });
+  g.sign(textPanel(512, 96, { items: [{ text: 'ANIMIKHA', size: 74, y: 0.52, color: '#2a4f9c' }] }), 3.7, 0.7, 0, 5.4, D / 2 + 0.03, 0, { transparent: true, boost: 0.9 });
+  for (const dx of [-10, 10]) g.block(dx, 0, 3);
+  g.done();
+}
+
+/** Way down to the pedestrian subway: a white wall with panes on it and a sheet roof that follows the stairs. high: the end where people walk in. */
+export function subwayPorch(kit, x, z, high = 1) {
+  const g = siteAt(kit, x, z, { reach: 220 });
+  const b = g.on('trim');
+  const [L, D, n] = [14, 4, 10];
+  // Height of the roof from the low end (0) to the mouth (1).
+  const top = (u) => 2.1 + 3.4 * Math.sin((u * Math.PI) / 2);
+  const at = (u) => high * (u - 0.5) * L;
+  for (const e of [-1, 1]) b.box(L, 1.5, 0.3, '#f0efea', 0, 0.75, (e * D) / 2);
+  b.box(0.3, 1.5, D, '#f0efea', at(0), 0.75, 0);
+  for (let i = 0; i < n; i++) {
+    const [u, v] = [i / n, (i + 1) / n];
+    const [a, c] = [[at(u), top(u)], [at(v), top(v)]];
+    const long = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    b.box(long + 0.05, 0.1, D + 0.9, '#a9a595', (a[0] + c[0]) / 2, (a[1] + c[1]) / 2, 0, 0, 0, Math.atan2(c[1] - a[1], c[0] - a[0]) + (high < 0 ? Math.PI : 0));
+    for (const e of [-1, 1]) {
+      const low = Math.min(a[1], c[1]);
+      g.on('facadeRing').box(L / n - 0.12, low - 1.5, 0.06, '#9fb0b1', (a[0] + c[0]) / 2, (low + 1.5) / 2, (e * D) / 2);
+      b.box(0.1, c[1], 0.14, '#d5d8d6', c[0], c[1] / 2, (e * D) / 2);
+    }
+  }
+  g.block(0, 0, 5);
+  g.done();
+}
+
 /** Red-brown traffic police cabin on a plinth, with a curved green sheet roof. */
 export function policeCabin(kit, x, z) {
   const g = siteAt(kit, x, z, { reach: 150 });
