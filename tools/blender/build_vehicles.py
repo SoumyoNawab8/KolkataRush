@@ -381,8 +381,7 @@ def ambassador():
         # The red ring with TAXI on the rear door, the owner's lettering on the stripe and the wing.
         p = side(-.42, .5, .012)
         ring(m, (p.x * s, p.y, -.42), .115, .008, '#b3201a', (s, .04, 0), 20)
-        if BENGALI: text(m, 'ট্যাক্সি', .06, (p.x * s, p.y, -.42), r, '#b3201a', wide=.17, font=BENGALI)
-        else: text(m, 'TAXI', .055, (p.x * s, p.y, -.42), r, '#b3201a', wide=.17)
+        text(m, 'TAXI', .055, (p.x * s, p.y, -.42), r, '#b3201a', wide=.17)
         p = side(-.42, .79, .008)
         text(m, 'WB 04 G 3127', .038, (p.x * s, p.y, -.42), r, '#eef0ee', wide=.4)
         p = side(.3, .56, .01)
@@ -503,8 +502,8 @@ def coach(name, hz, high, tones, axles, openings, doors, dress):
     body, low, stripe, roof, rail = (tones[k] for k in ('body', 'low', 'stripe', 'roof', 'rail'))
     HX, r0 = 1.23, .3
     R, arch = axles[0][1], axles[0][1] + .1
-    levels = [.36, .62, .98, 1.27, 1.34, 1.43, 1.9, high - .76, high - .7, high - .36, high - .2, high - .1, high - .04, high]
-    bottom, top = 1.43, high - .76
+    bottom, top = tones.get('sill', 1.43), high - tones.get('head', .76)  # of the side windows
+    levels = [.36, .62, .98, bottom - .16, bottom - .09, bottom, (bottom + top) / 2, top, top + .06, high - .36, high - .2, high - .1, high - .04, high]
     zs = {-hz + r0, hz - r0}
     for a, b in openings + doors: zs |= {a, b}
     for zw, _ in axles: zs |= {round(zw + arch * cos(i / 8 * pi), 4) for i in range(9)}
@@ -532,14 +531,14 @@ def coach(name, hz, high, tones, axles, openings, doors, dress):
         front, back = za > hz - r0 - 1e-6 and not flank, zb < -hz + r0 + 1e-6 and not flank
         if flank and s > 0 and any(a <= z <= b for a, b in doors) and y < top: return '#1a2026' if y > .62 else '#0f1113'
         if front:
-            if 1.27 < y < top + .05 and x0 < HX - .02: return GLASS
+            if bottom - .16 < y < top + .05 and x0 < HX - .02: return GLASS
             if top < y < high - .36: return '#111316'
         if back and bottom < y < top and x0 < .9: return GLASS
         if flank and bottom < y < top and any(a <= z <= b for a, b in openings): return GLASS
-        if 1.27 < y < 1.34: return stripe
+        if bottom - .16 < y < bottom - .09: return stripe
         if bottom < y < top + .06: return rail
         if y > top: return roof if y > high - .36 else tones.get('cant', body)
-        return low if y < 1.27 else body
+        return low if y < bottom - .16 else body
     shell(m, len(plan), len(levels), at, cell, lambda p: (0, min(high - .5, max(.6, p.y)), max(-hz + 1, min(hz - 1, p.z))))
     face(m, [(-HX * .97, .37, -hz + .1), (HX * .97, .37, -hz + .1), (HX * .97, .37, hz - .1), (-HX * .97, .37, hz - .1)], BLACK, (0, -1, 0), smooth=False)
     for s in (-1, 1): face(m, [(s * .72, .3, -hz + .2), (s * .72, .3, hz - .2), (s * .72, 1.2, hz - .2), (s * .72, 1.2, -hz + .2)], BLACK, (s, 0, 0), smooth=False)
@@ -562,7 +561,7 @@ def coach(name, hz, high, tones, axles, openings, doors, dress):
     for a, b in doors:
         mid = (a + b) / 2
         for p, q in ((a, mid), (mid, b)):
-            for y0, y1 in ((.62, 1.36), (1.46, top - .06)):
+            for y0, y1 in ((.62, bottom - .07), (bottom + .03, top - .06)):
                 face(m, [(X + .004, y0, p + .06), (X + .004, y0, q - .06), (X + .004, y1, q - .06), (X + .004, y1, p + .06)], '#33434c', (1, 0, 0), smooth=False)
             m.tube([(X + .035, .85, (p + q) / 2), (X + .035, 1.6, (p + q) / 2)], .013, '#e8c02a', seg=5)
         for z in (a, mid, b): m.beam((X, .42, z), (X, top, z), .04, '#22262a')
@@ -664,56 +663,147 @@ def bigbus(tourist=False):
     coach('coach' if tourist else 'bus', 5.2, 3.12, tones, [(2.62, .48), (-2.66, .48)], gaps, [(3.62, 4.72)] if tourist else [(3.62, 4.72), (-.5, .76)], dress)
 
 
-def minibus():
-    """Kolkata's private minibus: maroon with yellow lettering, a yellow board with the route along each side, bars across the windows and a rack above."""
+def minibus(blue=False):
+    """Kolkata's private buses, their noses painted by hand: the maroon minibus with a yellow route board, and the longer
+    sky-blue bus with an orange one. Heights on the nose are measured from Street View against the width of the body."""
+    skin, dark, belt = ('#2f86cf', '#1f64a6', '#e8962b') if blue else ('#97242a', '#6a2023', '#edb92a')
+    number = 'WB 25 D 3317' if blue else 'WB 11 C 5062'
+    GOLD, TEAL, RED, WHITE, INK = '#efb92b', '#1d8d8c', '#c4262a', '#f1eee2', '#1a1512'
+
     def dress(m, b):
-        z, hz, X, top, high = b['z'], b['hz'], b['X'], b['top'], b['high']
-        m.beam((0, 1.3, z(1.3) + .012), (0, top + .02, z(top) + .012), .05, '#7d1a1c')
-        y = (top + high - .36) / 2 + .01
-        up = Vector((0, 1, -.13)).normalized()
-        face(m, [(-.9, y - .15, z(y) + .05), (.9, y - .15, z(y) + .05), (.9, y + .15, z(y) + .01), (-.9, y + .15, z(y) + .01)], '#f3c623', (0, 0, 1), smooth=False)
-        text(m, 'NICCO PARK - HOWRAH', .13, (0, y, z(y) + .036), FRONT, '#7d1416', up, wide=1.68)
-        f = hz + .055
-        m.box(2.0, .52, .03, '#17181a', 0, .7, f - .03)
-        m.box(1.15, .36, .03, '#121315', 0, .7, f - .01)
-        for i in range(5): m.box(1.12, .03, .05, CHROME, 0, .73 + i * .075, f)
-        m.box(1.2, .03, .05, '#f3c623', 0, 1.1, f)
-        m.tube([(-1.1, .5, hz - .08), (-.8, .5, hz + .12), (.8, .5, hz + .12), (1.1, .5, hz - .08)], .065, CHROME, seg=8, cap=True)
+        hz, X, top, high = b['hz'], b['X'], b['top'], b['high']
+        lean = lambda y: b['z'](y) - hz - .05
+        bow = lambda x: hz + .05 * (1 - (x / .95) ** 2) if abs(x) < .93 else hz - .3 + math.sqrt(max(0, .09 - (abs(x) - .93) ** 2))
+        on = lambda x, y, out=.014: Vector((x, y, bow(x) + lean(y) + out))
+        breaks = [-1.16, -1.05, -.93, -.64, -.32, 0, .32, .64, .93, 1.05, 1.16]
+
+        def tile(x0, x1, y0, y1, col, out=.014, mat='paint'):  # flat colour wrapped round the bowed nose
+            xs = [x0] + [x for x in breaks if x0 < x < x1] + [x1]
+            for p, q in zip(xs, xs[1:]): face(m, [on(p, y0, out), on(q, y0, out), on(q, y1, out), on(p, y1, out)], col, (0, 0, 1), mat, False)
+
+        def leaves(x0, x1, y, h, cols, step, out=.02):  # painted scrolls: a row of leaves, turned one up, one down
+            if FAR: return
+            n = max(1, round((x1 - x0) / step))
+            for i in range(n):
+                x, d, t = x0 + (i + .5) * (x1 - x0) / n, 1 if i % 2 else -1, step * .46
+                face(m, [on(x - t, y - d * h * .4, out), on(x, y - h * .16, out), on(x + t, y + d * h * .4, out), on(x, y + h * .3, out)], cols[i % len(cols)], (0, 0, 1), smooth=False)
+
+        # Skirt and three grilles one above the other, lamps in chrome frames beside them.
+        tile(-1.16, 1.16, .56, .98, skin)
+        for w, y0, y1, n, back, bar in ((.50, .63, .79, 4, '#2a0d0e', RED if not blue else '#3f7fb8'), (.70, .81, .97, 4, '#3a2a0d', GOLD), (1.12, .99, 1.18, 5, '#0c3436', TEAL)):
+            tile(-w, w, y0, y1, back, .02)
+            for i in range(n):
+                y = y0 + (i + .5) * (y1 - y0) / n
+                tile(-w, w, y - .013, y + .013, bar, .034)
+        disc(m, on(0, 1.0, .05), .085, CHROME, (0, 0, 1), seg=16)
+        disc(m, on(0, 1.0, .056), .062, '#3a4144', (0, 0, 1), seg=16)
         for s in (-1, 1):
-            lamp(m, (s * .82, .88, hz + .03), .105, (s * .08, 0, 1), deep=.05)
-            m.box(.12, .07, .02, AMBER, s * .85, 1.06, hz + .015, 'glow')
-            m.beam((s * .15, 1.33, z(1.3) + .03), (s * .62, 1.85, z(1.85) + .012), .018, BLACK)
+            x0, x1 = sorted((s * .79, s * 1.12))
+            tile(x0, x1, .67, .96, '#b9bfc1', .022)
+            tile(x0 + .035, x1 - .035, .705, .925, LAMP, .036, 'glow')
+            x0, x1 = sorted((s * 1.02, s * 1.14))
+            tile(x0, x1, 1.25, 1.35, AMBER, .034, 'glow')
+        # Yellow panel with red flames and the name of the chassis; flowered band; bare metal below the screen.
+        tile(-1.16, 1.16, 1.19, 1.42, GOLD, .018)
+        for s in (-1, 1): leaves(*sorted((s * .5, s * 1.0)), 1.305, .2, [RED, '#2d8a4b', RED], .17, .026)
+        tile(-.47, .47, 1.215, 1.30, INK, .024)
+        text(m, 'ASHOKA LEYLINE', .055, on(0, 1.258, .034), FRONT, WHITE, wide=.86)
+        text(m, 'BS  LYNK  VI', .075, on(0, 1.355, .034), FRONT, '#1f7f4a', wide=.8)
+        tile(-1.16, 1.16, 1.43, 1.575, TEAL if not blue else '#c4262a', .02)
+        leaves(-1.1, 1.1, 1.50, .11, [RED if not blue else GOLD, WHITE, GOLD, '#3a78c0'], .13, .028)
+        tile(-1.16, 1.16, 1.58, 1.76, '#8d9492', .016)
+        for y in (1.60, 1.67, 1.74): tile(-1.12, 1.12, y - .008, y + .008, skin, .024)
+        # Screen in two halves behind a gilded pillar, a green blind, marigolds, wipers.
+        tile(-1.0, 1.0, top - .13, top + .04, '#2c7553', .016)
+        m.beam(on(0, 1.76, .02), on(0, top + .05, .02), .05, GOLD)
+        for y in (1.84, 2.02, 2.2): disc(m, on(0, y, .05), .035, RED, (0, 0, 1), seg=8)
+        if not FAR:
+            for s in (-1, 1):
+                for k in range(3):
+                    for i in range(7):
+                        t = i / 6
+                        disc(m, on(s * (.1 + (k + t) * .28), top - .15 - .09 * sin(pi * t), .022), .017, '#e8801e', (0, 0, 1), seg=6)
+        for s in (-1, 1):
+            m.beam(on(s * .55, 1.74, .035), on(s * .42, 2.24, .025), .018, BLACK)
+            # Posts up the corners in bands of colour.
+            for i in range(9 if not FAR else 1):
+                h = (top - 1.58) / (9 if not FAR else 1)
+                m.box(.055, h, .055, [RED, GOLD, WHITE, TEAL][i % 4], s * 1.1, 1.58 + i * h, bow(1.1) + lean(1.58 + i * h) + .02)
+        # Garland of leaves over the screen, destination in a raised crest, scrolls either side.
+        tile(-1.12, 1.12, top + .05, top + .19, GOLD, .02)
+        leaves(-1.08, 1.08, top + .12, .11, [RED, '#2d6fb5', WHITE, '#2d8a4b'], .14, .028)
+        zc = b['z'](high) - .1
+        m.box(1.34, .37, .2, dark, 0, high - .27, zc, bevel=.03)
+        zf = zc + .1
+        face(m, [(-.62, high - .22, zf + .006), (.62, high - .22, zf + .006), (.62, high + .05, zf + .006), (-.62, high + .05, zf + .006)], GOLD, (0, 0, 1), smooth=False)
+        face(m, [(-.57, high - .18, zf + .012), (.57, high - .18, zf + .012), (.57, high + .01, zf + .012), (-.57, high + .01, zf + .012)], '#d8d596', (0, 0, 1), smooth=False)
+        dest = ('করুণাময়ী', 'KARUNAMOYEE') if blue else ('নলবন', 'NALBAN')
+        text(m, dest[0] if BENGALI else dest[1], .13, (0, high - .085, zf + .02), FRONT, '#8c1b1b', wide=1.0, font=BENGALI)
+        # Bumper: a painted board with the speed limit, four short guard posts on it.
+        m.box(2.36, .33, .1, '#79b6d3', 0, .23, hz + .1, bevel=.02)
+        zb = hz + .152
+        face(m, [(-1.13, .25, zb), (1.13, .25, zb), (1.13, .34, zb), (-1.13, .34, zb)], GOLD, (0, 0, 1), smooth=False)
+        if not FAR:
+            for i in range(16): face(m, [(-1.1 + i * .14, .255, zb + .003), (-1.02 + i * .14, .255, zb + .003), (-1.06 + i * .14, .335, zb + .003)], [RED, '#2d8a4b', '#2d6fb5'][i % 3], (0, 0, 1), smooth=False)
+        for s, t in ((-1, 'SPEED'), (1, '40 KM')):
+            face(m, [(s * .82 - .29, .36, zb), (s * .82 + .29, .36, zb), (s * .82 + .29, .54, zb), (s * .82 - .29, .54, zb)], WHITE, (0, 0, 1), smooth=False)
+            text(m, t, .13, (s * .82, .45, zb + .006), FRONT, RED, wide=.5)
+            for x, col in ((.53, '#e2722a'), (.98, WHITE)): m.tube([(s * x, .52, hz + .15), (s * x, .92, hz + .15)], .02, col, seg=6, cap=True)
+        plate(m, number, (0, .43, zb), FRONT, w=.6, h=.15)
+        mirrors(m, b, dark, .3)
+
+        # Flanks: the route in dark letters on the painted board, scrolls along its upper edge.
+        front = hz - .35
+        for s in (-1, 1):
             r, x = LEFT if s > 0 else RIGHT, s * (X + .004)
-            z0, z1 = -3.3, 1.98 if s > 0 else 3.2
-            face(m, [(x, .99, z0), (x, .99, z1), (x, 1.255, z1), (x, 1.255, z0)], '#edb92a', (s, 0, 0), smooth=False)
-            for y in (.985, 1.258): m.beam((x, y, z0), (x, y, z1), .012, '#5f1417')
+            z0, z1 = -hz + .3, (door[0] - .08 if s > 0 else front)
+            quad = lambda a, c, y0, y1, col, o=0: face(m, [(x + s * o, y0, a), (x + s * o, y0, c), (x + s * o, y1, c), (x + s * o, y1, a)], col, (s, 0, 0), smooth=False)
+            quad(z0, z1, 1.06, 1.42, belt)
+            for y in (1.06, 1.42): quad(z0, z1, y - .012, y + .012, RED if blue else INK, .004)
+            if not FAR:
+                for i in range(int((z1 - z0) / .2)):
+                    a = z0 + i * .2
+                    face(m, [(x + s * .004, 1.45, a), (x + s * .004, 1.48, a + .1), (x + s * .004, 1.45, a + .2), (x + s * .004, 1.52, a + .1)], [WHITE, GOLD, RED, '#2d8a4b'][i % 4], (s, 0, 0), smooth=False)
             x = s * (X + .012)
-            text(m, 'NICCO PARK', .15, (x, 1.12, .95 if s > 0 else -.9), r, '#1a1512', wide=1.25)
-            text(m, 'HOWRAH', .15, (x, 1.12, -.95 if s > 0 else .85), r, '#1a1512', wide=.95)
-            disc(m, (x, 1.12, .05 if s > 0 else 0), .085, '#b3201a', (s, 0, 0), seg=14)
-            text(m, 'MINI', .15, (x, 1.12, -2.5 if s > 0 else 2.2), r, '#1a1512', wide=.55)
-            if BENGALI: text(m, 'মা তারা', .22, (x, .78, -.3), r, '#e9c23a', wide=.8, font=BENGALI)
-            m.beam((s * (X + .002), .74, -hz + .35), (s * (X + .002), .74, -2.4), .035, '#f3c623')
-            # Rails of the luggage rack.
-            m.tube([(s * .85, high - .04, -hz + .5), (s * .85, high + .2, -hz + .6), (s * .85, high + .2, .8), (s * .85, high - .04, .95)], .02, '#8d9296', seg=5)
-            for q in (-2.3, -1.4, -.5, .3): m.tube([(s * .85, high - .04, q), (s * .85, high + .2, q)], .014, '#8d9296', seg=4)
-        for q in (-2.8, -2.0, -1.2, -.4, .4): m.beam((-.85, high + .05, q), (.85, high + .05, q), .025, '#8d9296')
-        m.box(.9, .24, .7, '#8a6a42', -.2, high + .06, -1.8, bevel=.04)
-        m.box(.6, .3, .5, '#2c5d8f', .4, high + .06, -.9, bevel=.06)
-        plate(m, 'WB 11 C 5062', (0, .5, hz + .19), FRONT, w=.56, h=.13)
-        mirrors(m, b, '#5b1214', .3)
-        r = -hz - .006
+            mid, w = (z0 + z1) / 2, (z1 - z0) * .3
+            names = ('করুণাময়ী', 'হাওড়া', '215') if blue else ('নলবন', 'হাওড়া', '\u09bfম\u09bfন')  # Blender does not shape Bengali: no conjuncts, and the i-sign typed before its letter
+            if not BENGALI: names = ('KARUNAMOYEE', 'HOWRAH', '215') if blue else ('NALBAN', 'HOWRAH', 'MINI')
+            ahead = -1 if s > 0 else 1  # which way the lettering runs along z
+            text(m, names[0], .23, (x, 1.24, mid - ahead * w), r, INK, wide=w * 1.15, font=BENGALI)
+            text(m, names[1], .23, (x, 1.24, mid + ahead * w), r, INK, wide=w * 1.0, font=BENGALI)
+            quad(mid - .3, mid + .3, 1.10, 1.38, WHITE, .006)
+            text(m, names[2], .2, (x + s * .012, 1.24, mid), r, RED, wide=.5, font=BENGALI)
+            for z in (mid - w * 1.62, mid + w * 1.62):
+                disc(m, (x, 1.24, z), .1, RED, (s, 0, 0), seg=8)
+                disc(m, (x + s * .004, 1.24, z), .04, GOLD, (s, 0, 0), seg=8)
+            if not blue: m.beam((s * (X + .002), .76, z0), (s * (X + .002), .76, axles[1][0] - .56), .03, GOLD)
+            m.box(.3, .36, .02, '#2a2b2d', s * .98, .1, axles[1][0] - .56)  # mud flap
+
+        # Back: barred window with a white diamond, painted board, square lamps.
+        k = -hz - .008
+        wall = lambda x0, x1, y0, y1, col, o=0: face(m, [(x0, y0, k - o), (x1, y0, k - o), (x1, y1, k - o), (x0, y1, k - o)], col, (0, 0, -1), smooth=False)
+        for i in range(9): m.beam((-.8 + i * .2, 1.62, k - .012), (-.8 + i * .2, top, k - .012), .018, '#17181a')
+        c = (1.62 + top) / 2
+        for w, h in ((.55, .34), (.3, .18)):
+            m.tube([(-w, c, k - .03), (0, c + h, k - .03), (w, c, k - .03), (0, c - h, k - .03), (-w, c, k - .03)], .013, '#d9dcda', seg=4)
+        wall(-.92, .92, 1.06, 1.42, belt)
+        text(m, 'HORN PLEASE', .15, (0, 1.24, k - .008), BACK, RED, wide=1.2)
         for s in (-1, 1):
-            for y, col in ((.72, TAIL), (.86, AMBER)): disc(m, (s * .9, y, r - .004), .055, col, (0, 0, -1), 'glow', 12)
-        text(m, 'HORN PLEASE', .16, (-.22, 1.12, r - .006), BACK, '#f3c623', wide=1.4)
-        plate(m, 'WB 11 C 5062', (0, .78, r), BACK, w=.52, h=.13)
-        m.tube([(-1.1, .5, -hz + .06), (-.8, .5, -hz - .1), (.8, .5, -hz - .1), (1.1, .5, -hz + .06)], .055, CHROME, seg=8, cap=True)
-        # Ladder up the back.
-        for x in (.62, .92): m.tube([(x, .75, r - .06), (x, high - .1, r - .05), (x, high + .12, r + .2)], .016, '#c9cdd0', seg=5)
-        for i in range(8): m.beam((.62, .85 + i * .25, r - .06), (.92, .85 + i * .25, r - .06), .02, '#c9cdd0')
-    red = '#a01c20'
-    gaps = [(2.05, 2.95), (1.1, 1.95), (.2, 1.0), (-.7, .1), (-1.6, -.8), (-2.55, -1.7), (-3.15, -2.65)]
-    coach('minibus', 3.55, 2.86, dict(body='#a3a19b', low=red, stripe='#a3a19b', roof='#6a2023', rail='#6e1a1d', cant='#6a2023', alu='#8b2b2b', bars=(1.6, 1.75), hub='#a33a2c'), [(1.62, .42), (-1.95, .42)], gaps, [(2.05, 2.95)], dress)
+            leaf = [(s * .72, 1.24), (s * .8, 1.34), (s * .88, 1.24), (s * .8, 1.14)]
+            face(m, [(x, y, k - .006) for x, y in leaf], '#2d8a4b', (0, 0, -1), smooth=False)
+            wall(*sorted((s * .7, s * .92)), .82, 1.02, '#17181a')
+            wall(*sorted((s * .72, s * .80)), .85, .99, TAIL, .006) if FAR else face(m, [(s * .8, .85, k - .006), (s * .72, .85, k - .006), (s * .72, .99, k - .006), (s * .8, .99, k - .006)], TAIL, (0, 0, -1), 'glow', False)
+            face(m, [(s * .9, .85, k - .006), (s * .82, .85, k - .006), (s * .82, .99, k - .006), (s * .9, .99, k - .006)], AMBER, (0, 0, -1), 'glow', False)
+        plate(m, number, (0, .9, k), BACK, w=.56, h=.14)
+        m.box(2.2, .2, .1, dark, 0, .42, -hz - .05, bevel=.03)
+
+    tones = dict(body=skin, low=skin, stripe=skin, roof='#3f93d6' if blue else '#7b2328', rail=dark if blue else '#7b2328', cant=skin, alu='#c8ccca' if blue else '#8d8f8c', bars=(1.78, 1.94), hub='#7d8285' if blue else '#a33a2c', sill=1.6, head=.46)
+    if blue:
+        door, axles = (3.12, 4.02), [(2.5, .46), (-1.95, .46)]
+        coach('private', 4.5, 2.86, tones, axles, [door] + [(2.98 - i * .89 - .77, 2.98 - i * .89) for i in range(8)], [door], dress)
+    else:
+        door, axles = (2.05, 2.95), [(1.62, .42), (-1.95, .42)]
+        coach('minibus', 3.55, 2.86, tones, axles, [door, (1.1, 1.95), (.2, 1.0), (-.7, .1), (-1.6, -.8), (-2.55, -1.7), (-3.15, -2.65)], [door], dress)
 
 
 # ---------------------------------------------------------------- auto-rickshaw
@@ -890,7 +980,7 @@ def auto():
     OUT.append(m.done(.5, .5))
 
 
-for f in (ambassador, lambda: tallboy(True), lambda: tallboy(False), bigbus, minibus, auto):
+for f in (ambassador, lambda: tallboy(True), lambda: tallboy(False), bigbus, minibus, lambda: minibus(True), auto):
     for FAR in (False, True): f()
 FAR = False
 bigbus(True)  # the coaches only stand by the park

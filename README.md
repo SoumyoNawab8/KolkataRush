@@ -77,7 +77,7 @@ nobody waits. Your place and the gap to the next car are beside the clock.
 ## Traffic
 
 The traffic is what drives in Kolkata, modelled in Blender (`tools/blender/build_vehicles.py`): the yellow Ambassador taxi with
-its chrome and blue stripe, the taller new yellow cab with the skyline along its doors, the blue state bus, the maroon minibus, the
+its chrome and blue stripe, the taller new yellow cab with the skyline along its doors, the blue state bus, the maroon minibus and the longer sky-blue private bus with their hand-painted noses, the
 green and yellow auto with its driver, private hatchbacks in many colours, and motorcycles. A plainer model of each is drawn from
 55 m on. Lettering, routes and number plates are made up. How many of each there are is in `src/vehicle/traffic.js`.
 

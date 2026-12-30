@@ -1,4 +1,4 @@
-// Ambient Kolkata traffic: Ambassador taxis, yellow cabs, state buses, minibuses, autos, hatchbacks and motorcycles.
+// Ambient Kolkata traffic: Ambassador taxis, yellow cabs, state buses, private buses and minibuses, autos, hatchbacks and motorcycles.
 // The vehicles are modelled in Blender (tools/blender/build_vehicles.py). Each type is one vertex-coloured mesh and
 // its lamps, drawn with one InstancedMesh each, and the same again in a plainer model for those further off.
 
@@ -32,6 +32,7 @@ const cab = () => built('cab', 3.65, 1.66, 950);
 const hatchback = () => built('hatch', 3.65, 1.66, 950);
 const bus = () => built('bus', 10.5, 2.5, 8000);
 const minibus = () => built('minibus', 7.3, 2.5, 5200);
+const privateBus = () => built('private', 9.1, 2.5, 7000);
 const auto = () => built('auto', 2.65, 1.3, 450);
 const drivenAuto = () => built('auto', 2.65, 1.3, 450, 'auto_driver');
 const coach = () => built('coach', 10.5, 2.5, 8000);
@@ -41,7 +42,7 @@ const still = (make) => () => {
   const { body, lights } = make();
   return mergeGeometries([body, lights]);
 };
-export const PARKED = Object.fromEntries(Object.entries({ taxi: ambassador, cab, hatch: hatchback, auto, minibus, coach }).map(([name, make]) => [name, still(make)]));
+export const PARKED = Object.fromEntries(Object.entries({ taxi: ambassador, cab, hatch: hatchback, auto, minibus, private: privateBus, coach }).map(([name, make]) => [name, still(make)]));
 /** No two tour operators paint alike: the turquoise of the coach turned to another hue. */
 const respray = (by) => () => {
   const g = PARKED.coach();
@@ -103,9 +104,10 @@ export class Traffic {
     this.types = [
       { ...ambassador(), weight: 0.17, speed: [12, 17], count: 8 },
       { ...cab(), weight: 0.12, speed: [13, 18], count: 7 },
-      { ...hatchback(), weight: 0.23, speed: [14, 20], count: 12, tint: true },
-      { ...bus(), weight: 0.09, speed: [9, 13], count: 5 },
-      { ...minibus(), weight: 0.06, speed: [10, 14], count: 4 },
+      { ...hatchback(), weight: 0.21, speed: [14, 20], count: 12, tint: true },
+      { ...bus(), weight: 0.07, speed: [9, 13], count: 5 },
+      { ...minibus(), weight: 0.05, speed: [10, 14], count: 4 },
+      { ...privateBus(), weight: 0.05, speed: [10, 14], count: 4 },
       { ...drivenAuto(), weight: 0.14, speed: [8, 12], count: 7 },
       { ...alone, weight: 0.11, speed: [11, 17], count: 8, material: cloth },
       { ...pair, weight: 0.08, speed: [10, 15], count: 6, material: cloth },

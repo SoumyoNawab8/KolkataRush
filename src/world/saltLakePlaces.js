@@ -1424,7 +1424,7 @@ export function saltLakeGreen(kit, map) {
   kit.scatter({ from: at(8570), to: L - 6, count: 110, side: 'left', near: 24, far: 44, kinds: ['rain_tree', 'neem', 'kadam', 'date_palm', 'shrub'], scale: [0.85, 1.2] });
 
   // Tourist coaches, a minibus and cabs waiting in the slip road past the entrance.
-  [['coach', 8566], ['coach_pink', 8579], ['minibus', 8590], ['coach_green', 8602], ['cab', 8614], ['taxi', 8620], ['cab', 8626], ['coach', 8638], ['coach_pink', 8651], ['taxi', 8663]].forEach(([kind, ref], i) => {
+  [['coach', 8566], ['coach_pink', 8579], ['minibus', 8590], ['coach_green', 8602], ['cab', 8614], ['taxi', 8620], ['cab', 8626], ['coach', 8638], ['private', 8651], ['taxi', 8663]].forEach(([kind, ref], i) => {
     const p = P.at(at(ref), -half - 8.6);
     kit.place(`parked_${kind}`, p.x, kit.streetY(p.x, p.z), p.z, p.heading + 0.02 * ((i % 3) - 1), at(ref));
   });
