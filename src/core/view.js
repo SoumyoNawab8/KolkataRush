@@ -53,15 +53,22 @@ const FINE = [
   }),
   () => ({ shadow: 1024, shadowReach: 60, drawNear: 480, drawFar: 1200, trees: [30, 80, 38], crowd: [16, 140, 1] }),
 ];
+/** For a chip that has run hot in the middle of a race and is still too slow with a soft picture: what costs the same however soft it is. */
+const HOT = (q) => ({
+  shadowReach: 42, drawNear: 360, drawFar: 900, trees: [16, 54, 22], crowd: [6, 100, 0.8],
+  post: { ...q.post, samples: 0 }, mirror: { ...q.mirror, scale: 0.22, reach: 100 }, probe: { ...q.probe, reach: 100 },
+});
 const EASE = {
-  ultra: FINE,
-  high: FINE,
+  ultra: [...FINE, HOT],
+  high: [...FINE, HOT],
   medium: [
     (q) => ({ turns: true, drawNear: 400, drawFar: 1000, trees: [20, 60, 26], crowd: [8, 110, 0.8], mirror: { ...q.mirror, reach: 130 } }),
     (q) => ({ drawNear: 340, drawFar: 850, trees: [12, 48, 18], crowd: [4, 90, 0.8], shadowReach: 45, post: { ...q.post, samples: TOUCH ? 2 : 0 }, mirror: { ...q.mirror, reach: 80 }, probe: { ...q.probe, reach: 110 } }),
   ],
   low: [],
 };
+/** The steps that may be taken at any time; HOT is kept for when nothing else has helped. */
+const usualSteps = (name) => EASE[name].length - (EASE[name].at(-1) === HOT ? 1 : 0);
 const eased = (name, steps) => EASE[name].slice(0, steps).reduce((o, step) => ({ ...o, ...step(o) }), QUALITY[name]);
 
 const TRIMMED = 10.5; // more than this in the menu for a trimmed Medium, and it will not hold sixty frames a second on the road
@@ -170,7 +177,7 @@ export class View {
     if (!this.auto) return void (this.measuring = false); // somebody picked a tier meanwhile
     const tier = cost > (TOUCH ? 38 : 30) ? 'low' : cost > 13.5 || TOUCH ? 'medium' : cost > 3 ? 'high' : 'ultra';
     // High is within reach of a modest chip as long as it starts without the extras, and so is Medium on a large screen.
-    const ease = (tier === 'high' && cost > 5.2) || (tier === 'medium' && cost > 15) ? EASE[tier].length : 0;
+    const ease = (tier === 'high' && cost > 5.2) || (tier === 'medium' && cost > 15) ? usualSteps(tier) : 0;
     const scale = tier === 'medium' && cost > BUDGET ? Math.max(LEAST + 0.02, Math.sqrt(BUDGET / cost)) : ease ? 0.8 : 1;
     this.measured = { tier, scale, cost, ease };
     // A machine that starts with everything trimmed may need a lighter tier before long: those are built now, so that
@@ -246,7 +253,7 @@ export class View {
     this.tier = name;
     this.q = QUALITY[name];
     this.ease = 0;
-    this.most = EASE[name].length;
+    this.most = usualSteps(name);
     this.idle = 0;
     this.relaxed = false;
     this.post?.dispose();
@@ -438,6 +445,12 @@ export class View {
     // Auto keeps High or Ultra only where it stays smooth; Medium is the better picture otherwise.
     const stuck = frame > (this.tier === 'medium' ? 19.5 : 18.2) && !room && (this.scale <= least + 0.02 || (cost !== null && cost < BUDGET));
     this.slow = stuck ? this.slow + 1 : 0;
+    if (this.slow > 2 && this.most < EASE[this.tier].length) {
+      this.slow = 0;
+      this.most = EASE[this.tier].length;
+      this.#easeTo(this.most);
+      return;
+    }
     if (this.auto && this.slow > 5 && this.tier !== 'low') {
       this.slow = 0;
       const tier = ORDER[ORDER.indexOf(this.tier) - 1];

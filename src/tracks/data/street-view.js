@@ -13,24 +13,28 @@ export const SEEN = {
   '-2140,-1874': [3, 6, '#eef1f3', { shop: false }], // white hall with blue trim behind the garden after the gate
   '-1858,-1997': [3, 6, '#eef1f3', { shop: false }],
   '-35738,-2270': [19, 2, '#f3d3ab'],
-  '1424,1345': [13, 1, '#e8bfae'],
-  '-1019,1325': [13, 6, '#f7f6f2'],
+  '1424,1345': [13, 6, '#e3b9b0', { shop: false }],
+  '-1019,1325': [10, 6, '#e6dcc6', { shop: false }],
   '974,1257': [15, 6, '#e2e4e2'],
-  '-5843,-1888': [11, 6, '#f7f6f2'],
+  '-5843,-1888': [11, 6, '#f7f6f2', { shop: false }],
   '-7239,-1024': [15, 6, '#f5e6de'],
   '-5448,-667': [11, 6, '#f7f6f2'],
-  '490,1173': [15, 2, '#dccbb8'],
+  '490,1173': [0, 0, '', { on: [[33, 126, 21, 17.5, 28, 17, 6, '#c3c1ba'], [14, 119, 14, 17.5, 28, 10, 6, '#b7b4ab']] }], // weathered grey tower and its lower wing across from the gate
   '-6815,-948': [15, 6, '#f5e6de'],
   '218,-3051': [8, 6, '#f7f6f2'],
   '156,-2808': [4, 6, '#f7f6f2'],
   '-6444,-832': [16, 6, '#f5e6de'],
   '-6027,-770': [13, 6, '#f7f6f2'],
   '750,-3878': [7, 7, '#f3ead6'],
-  '-252,2469': [13, 6, '#f7f6f2'],
+  '-252,2469': [9, 6, '#cfdfc2', { shop: false }], // the pale green and yellow blocks down the avenue
+  '-132,2190': [9, 6, '#ecd99a', { shop: false }],
+  '-476,3201': [10, 6, '#f1f2f0', { shop: false }],
+  '-1184,1781': [10, 6, '#d8d1c3', { shop: false }],
+  '-1199,1855': [10, 6, '#e6dfcb', { shop: false }],
+  '-1377,2395': [10, 6, '#efe9dc', { shop: false }],
   '537,-3963': [7, 6, '#b9b3a6'],
-  '1040,1057': [11, 1, '#e8b7a4'],
+  '1040,1057': [11, 6, '#d3c3a6', { shop: false }],
   '-7627,-1071': [14, 6, '#e2e4e2'],
-  '-132,2190': [14, 6, '#e2e4e2'],
   '-12208,-6000': [7, 7, '#f3ead6'],
   '-16125,-3704': [0, 0, ''], // the canopy of the filling station, see townPlaces.js
   '-14784,-4087': [8, 6, '#f7f6f2'],
@@ -81,9 +85,9 @@ export const SEEN = {
   '-32148,-765': [7, 3, '#dfe6ea'],
   '-29589,-3921': [4, 6, '#f5e6de'],
   '-6239,-2258': [15, 6, '#f7f6f2'],
-  '-5471,-1741': [14, 7, '#f3ead6'],
+  '-5471,-1741': [14, 6, '#f7f6f2', { shop: false }],
   '-6776,-2013': [16, 6, '#f7f6f2'],
-  '-5815,-2198': [14, 6, '#f7f6f2'],
+  '-5815,-2198': [14, 6, '#f7f6f2', { shop: false }],
   '-8248,-863': [15, 6, '#f5e6de'],
   '-20475,-3928': [11, 6, '#f7f6f2'],
   '-20976,-3858': [11, 6, '#f7f6f2', { shop: false }],
@@ -123,7 +127,7 @@ export const SEEN = {
   '573,-5298': [7, 6, '#f7f6f2'],
   '648,-4977': [5, 6, '#f7f6f2'],
   '-1403,505': [6, 1, '#d08d78', { shop: false }], // the brick-red and beige houses of CB Block behind the green mound
-  '-1569,495': [6, 1, '#d08d78', { shop: false }],
+  '-1569,495': [6, 6, '#e6d5ae', { shop: false }],
   '-1878,587': [6, 6, '#e3d2b2', { shop: false }],
   '-2303,-1915': [5, 6, '#f7f6f2', { shop: false }],
   '-2550,-1960': [4, 6, '#f7f6f2', { shop: false, roof: '#b5483c' }], // white gables under a red roof
@@ -132,8 +136,8 @@ export const SEEN = {
   // Action Area I.
   '-8587,-919': [5, 6, '#d8c3a5', { shop: false }],
   '-8945,-711': [19, 6, '#e4dccd'],
-  // The Lemon Tree hotel and the two cream towers that share its plot.
-  '-10252,-3074': [0, 0, '', { on: [[-1080, -278, 18, 32, 0, 16, 8, '#f7f6f2'], [-1028, -277, 40, 22, 0, 23, 7, '#f3ead6'], [-990, -324, 36, 22, 0, 25, 7, '#f3ead6']] }],
+  // The Lemon Tree hotel and the two white towers that share its plot.
+  '-10252,-3074': [0, 0, '', { on: [[-1080, -278, 18, 32, 0, 16, 8, '#f7f6f2'], [-1028, -277, 40, 22, 0, 23, 6, '#f7f5ef'], [-990, -324, 36, 22, 0, 25, 6, '#f7f5ef']] }],
   '-11266,-3882': [0, 0, '', { on: [[-1168, -333, 42, 34, 0, 13, 2, '#fbeedb']] }], // Pride Plaza
   '-12287,-1495': [3, 8, '#f7f6f2', { shop: false }],
   '-12511,-3931': [9, 6, '#edc6a4'],
@@ -185,7 +189,7 @@ export const SEEN = {
   // that shows above them still gives the most storeys the building can have.
   // Around the gate.
   '2234,-702': [2, 7, '#f1e4c8', { shop: false, roof: '#b5483c' }], // the red-roofed hall in the garden
-  '-94,2107': [9, 6, '#e2e4e2'],
+  '-94,2107': [10, 6, '#ebe4d0', { shop: false }],
   '-3684,-2490': [5, 6, '#f7f6f2', { shop: false }],
   '-2151,-2607': [5, 6, '#f7f6f2', { shop: false }],
   '-2504,-3271': [5, 6, '#f7f6f2', { shop: false }],
@@ -260,7 +264,7 @@ export const SEEN = {
 export const UNMAPPED = [
   [2689, -46, 33, 18, 6, 7, '#e9d9ae', { shop: false, frame: '#dcd8cc' }], // the cream hall with a frame on its roof, before the hotel
   [4668, -58, 32, 16, 7, 7, '#e7e6d4', { shop: false }],
-  [4905, -58, 44, 16, 5, 6, '#f7f6f2', { shop: false }],
+  [4905, -58, 44, 16, 5, 8, '#f7f6f2', { shop: false }], // white floors with wide panes behind the palms
   [5206, -32, 20, 12, 4, 6, '#efc4ba', { shop: true }],
   // The shopping street beside the approach to the Sector V bridge.
   [5196, 44, 22, 14, 4, 6, '#f7f6f2', { shop: true }],
@@ -272,6 +276,14 @@ export const UNMAPPED = [
 
 /** The same for buildings whose place was read off satellite pictures: [x, z, length, depth, degrees, storeys, style, tint, options], in metres. */
 export const UNMAPPED_AT = [
+  // The housing societies on both sides of the avenue that leaves the gate to the south.
+  [-78, 88, 28, 21, 14, 10, 6, '#e4dcc4'],
+  [-77, 118, 28, 24.5, 14, 9, 6, '#e6b9b0'],
+  [-109, 224, 28, 21, 14, 10, 6, '#e6dfcb'],
+  [45, 102, 38.5, 21, 28, 10, 6, '#eceeec'],
+  [30, 151, 38.5, 21, 14, 10, 6, '#ebe4d0'],
+  [16, 179, 31.5, 21, 14, 10, 6, '#ebe4d0'],
+  [-12, 288, 28, 21, 14, 9, 6, '#f1f2f0'],
   [213, -1205, 13, 14, 32, 6, 6, '#a9685a', { shop: false }], // red-brown block beside the hoarding on the cleared ground
   [-3555, -291, 20, 12, 21, 5, 7, '#cfa794', { shop: false }], // brown and cream block behind the police post
   [321, -645, 88, 20, 106.3, 9, 2, '#eef1f4'], // the two wings of the round-cornered office by the canal

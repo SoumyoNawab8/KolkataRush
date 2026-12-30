@@ -176,6 +176,8 @@ class Game {
     });
     const loop = (now) => {
       requestAnimationFrame(loop);
+      // On a fast screen the menu needs no hundred pictures a second: the chip had better start the race cool.
+      if (this.state !== 'race' && now - this.last < 12) return;
       const dt = Math.min(0.1, (now - this.last) / 1000);
       const real = (now - this.last) / 1000;
       this.last = now;
