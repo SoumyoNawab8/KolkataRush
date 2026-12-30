@@ -104,8 +104,9 @@ const LIGHT = `
       #ifndef DOUBLE_SIDED
         if ( dot( wn, l ) <= 0.0 ) continue;
       #endif
-      // A road lantern throws more light sideways than straight down, and none upwards.
-      float power = o.w * 100.0 / max( dd, 45.0 ) * smoothstep( 0.02, 0.32, l.y ) * ( 1.9 - 0.9 * l.y ) * ( 1.0 - smoothstep( 25.0, 35.0, dist ) );
+      // A road lantern throws more light sideways than straight down, and none upwards. Leaves right beside it
+      // get no more than the road below would: a camera set for the road shows them bright, not white.
+      float power = o.w * 100.0 / max( dd, 85.0 ) * smoothstep( 0.02, 0.32, l.y ) * ( 1.9 - 0.9 * l.y ) * ( 1.0 - smoothstep( 25.0, 35.0, dist ) );
       if ( power < 0.004 ) continue;
       directLight.color = uLampColor * power * lampShade( i, d ) * boxShade( wp, l, dist, 0 );
       directLight.direction = normalize( ( viewMatrix * vec4( l, 0.0 ) ).xyz );

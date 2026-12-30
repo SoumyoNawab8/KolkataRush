@@ -24,13 +24,22 @@ const PALETTE = {
   storm: { zenith: '#2c333a', mid: '#434b51', horizon: '#7f8580', ground: '#3f4240', lit: '#848d93', dark: '#1b2127', light: '#a9b8cc', fog: '#646c6f' },
 };
 const TINT = { day: [1, 1, 1], golden: [1.0, 0.84, 0.75], night: [0.062, 0.054, 0.052] };
+// Fog and low cloud over a town never go black: they hold the light of its streetlamps.
+const TOWN = { fog: [0.2, 0.158, 0.118], rain: [0.19, 0.142, 0.106], storm: [0.2, 0.15, 0.118], dust: [0.13, 0.098, 0.08] };
 
 /**
  * mul and set change fields of the base time of day; night overrides apply after dark.
  * rain 0..1, wind 0..1, dust 0..1, strikes: lightning flashes per second.
  */
 const KINDS = {
-  clear: { wind: 0.12 },
+  clear: {
+    wind: 0.12,
+    // The day of the Street View pictures is a hazy one. Under a clear sky the haze has lifted: bluer, with a sun that throws shadows.
+    byDay: {
+      own: { zenith: '#4f7fbd', mid: '#96b4d3', horizon: '#dbe0e0', fog: '#cad3da', mistColor: '#c6d0d8', hemiSky: '#bdd2ee', light: '#fff0d6' },
+      mul: { lightPower: 1.42, hemi: 0.74, env: 0.8, fogDensity: 0.62, mist: 0.6 }, sat: 1.08, vapour: { cover: 0.42, cirrus: 0.45 },
+    },
+  },
   cloudy: {
     sky: 'overcast', vapour: { cover: 0.86, base: 900, thick: 700, sheet: 0.75, cirrus: 0.3 }, wind: 0.35,
     mul: { lightPower: 0.34, hemi: 1.12, env: 1.1, fogDensity: 1.5, shafts: 0.2, mist: 1.1 }, sat: 0.92,
@@ -70,7 +79,8 @@ const NUMBERS = [
 
 /** The full look of one kind of weather at one time of day. */
 export function look(time, kind) {
-  const w = KINDS[kind];
+  const any = KINDS[kind];
+  const w = time === 'day' ? { ...any, ...any.byDay } : any;
   const base = TIMES[w.night ? 'night' : time];
   const t = { ...base, ...w.own, grade: { ...base.grade }, rain: w.rain || 0, wind: w.wind || 0, dust: w.dust || 0, strikes: w.strikes || 0, aurora: w.aurora || 0 };
   for (const k of [...COLORS, 'zenith', 'mid', 'horizon', 'ground', 'sunDisc', 'sunGlow', 'cloudLit', 'cloudDark', 'cloudUnder', 'cityGlow']) t[k] = new Color(t[k]);
@@ -78,7 +88,7 @@ export function look(time, kind) {
   t.vapour = { ...base.vapour, ...w.vapour };
   if (w.sky) {
     const p = PALETTE[w.sky];
-    const tint = new Color().setRGB(...TINT[time]);
+    const tint = new Color().setRGB(...((time === 'night' && TOWN[w.sky]) || TINT[time]));
     const c = (k) => new Color(p[k]).multiply(tint);
     // Thinner cloud after dark on a cloudy night: it breaks open, and the night sky with its stars shows between the banks.
     const broken = kind === 'cloudy' && time === 'night';

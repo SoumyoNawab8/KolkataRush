@@ -408,8 +408,26 @@ const domeMaterial = () =>
 
 const FLASH = new THREE.Color(0.75, 0.82, 1);
 const LIVE = 256; // pixels per face of the copy that lights and mirrors
+const liveCube = () => new THREE.WebGLCubeRenderTarget(LIVE, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 const KEEP = 4; // baked skies held in memory
+const SLICES = [1, 4, 2, 1, 1, 1]; // strips in which each roughness of the reflections is worked out, one strip per frame
 const TILES = 6; // a face of clouds is painted in 6 x 6 pieces, one or two per frame
+
+/** Two filtered skies in, the mix of them out: light adds up, so this equals filtering the mixed sky. */
+const mixMaterial = () => new THREE.ShaderMaterial({
+  name: 'sky mix',
+  uniforms: { tFrom: { value: null }, tTo: { value: null }, uMix: { value: 0 }, uLod: { value: 0 } },
+  vertexShader: THREE.ShaderChunk.cube_vert,
+  fragmentShader: `
+    varying vec3 vWorldDirection;
+    uniform samplerCube tFrom, tTo;
+    uniform float uMix, uLod;
+    void main() {
+      vec3 d = normalize( vWorldDirection );
+      gl_FragColor = vec4( mix( textureLod( tFrom, d, uLod ).rgb, textureLod( tTo, d, uLod ).rgb, uMix ), 1.0 );
+    }`,
+  side: THREE.BackSide, blending: THREE.NoBlending, depthTest: false, depthWrite: false,
+});
 
 export class Atmosphere {
   constructor(renderer, scene) {
@@ -439,9 +457,14 @@ export class Atmosphere {
     this.stage = new THREE.Scene();
     this.stage.add(new THREE.Mesh(ball, this.material));
     this.stage.children[0].frustumCulled = false;
-    this.live = new THREE.WebGLCubeRenderTarget(LIVE, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.live = liveCube();
     this.eye = new THREE.CubeCamera(0.1, 50, this.live);
     this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.mix = mixMaterial();
+    this.env = null; // the filtered sky everything is lit with while the weather holds
+    this.envTo = null; // the one it is changing to
+    this.envMix = null; // and what lies between them
+    this.filter = null; // the next one in the making
     shared.tSky.value = this.live.texture;
     this.airPaint = airMaterial();
     this.cloudPaint = cloudMaterial();
@@ -553,16 +576,82 @@ export class Atmosphere {
     this.material.uniforms[`c${slot}`].value = sky.clouds.texture;
   }
 
-  /** Photographs the dome for reflections and ambient light. About a hundredth of a second. */
-  #relight() {
+  /** Photographs the dome for reflections, without any lightning. */
+  #photograph(eye) {
     const u = this.material.uniforms;
     const flash = u.uFlash.value;
     u.uFlash.value = 0;
-    this.eye.update(this.renderer, this.stage);
-    const rt = this.pmrem.fromCubemap(this.live.texture, this.env || null);
-    this.env = rt;
+    eye.update(this.renderer, this.stage);
     u.uFlash.value = flash;
-    this.scene.environment = rt.texture;
+  }
+
+  /** Reflections and ambient light of the dome as it is, all at once. Up to three hundredths of a second. */
+  #relight() {
+    this.filter = null;
+    this.#photograph(this.eye);
+    this.env = this.pmrem.fromCubemap(this.live.texture, this.env);
+    this.scene.environment = this.env.texture;
+  }
+
+  /**
+   * The same for the sky that comes next, a strip per call, while the present one goes on shining. True when done.
+   * PMREMGenerator only knows how to do it in one go, so its steps are let through one at a time.
+   */
+  #foresee(t) {
+    const { pmrem, material: { uniforms: u } } = this;
+    if (this.filter?.key !== t.key) {
+      const was = { dir: u.uSunDir.value.clone(), disc: u.uDisc.value.clone(), moon: u.uMoon.value, stars: u.uStars.value, aurora: u.uAurora.value };
+      u.uK.value = 1;
+      this.heavens(t);
+      this.#photograph(this.nextEye);
+      u.uK.value = 0;
+      u.uSunDir.value.copy(was.dir);
+      u.uDisc.value.copy(was.disc);
+      Object.assign(u.uMoon, { value: was.moon });
+      Object.assign(u.uStars, { value: was.stars });
+      Object.assign(u.uAurora, { value: was.aurora });
+      this.filter = { key: t.key, lod: -1, slice: 0 };
+      return false;
+    }
+    const f = this.filter;
+    const gen = pmrem._cubeMapGenerator;
+    if (f.lod < 0) {
+      gen.fromTexture(this.nextLive.texture, pmrem._getSourceTarget());
+      f.lod = 0;
+      return false;
+    }
+    const rt = this.envTo;
+    const slices = SLICES[f.lod] || 1;
+    const size = rt.width >> f.lod;
+    const from = Math.floor((size * f.slice) / slices);
+    rt.scissorTest = true;
+    rt.scissor.set(0, from, size, Math.floor((size * (f.slice + 1)) / slices) - from);
+    const render = gen.render;
+    gen.render = (target, lod, material) => lod === f.lod && render.call(gen, target, lod, material);
+    pmrem._applyPMREM(rt);
+    gen.render = render;
+    rt.scissorTest = false;
+    rt.scissor.set(0, 0, rt.width, rt.width);
+    if (++f.slice >= slices) {
+      f.slice = 0;
+      f.lod++;
+    }
+    return f.lod >= rt.texture.mipmaps.length;
+  }
+
+  /** Lights the scene with a mix of the present and the next sky. */
+  #blend(k) {
+    const { pmrem, mix } = this;
+    this.envMix ||= pmrem._allocateTarget();
+    const u = mix.uniforms;
+    u.tFrom.value = this.env.texture;
+    u.tTo.value = this.envTo.texture;
+    u.uMix.value = k;
+    for (let lod = 0; lod < this.envMix.texture.mipmaps.length; lod++) {
+      u.uLod.value = lod;
+      pmrem._cubeMapGenerator.render(this.envMix, lod, mix);
+    }
+    this.scene.environment = this.envMix.texture;
   }
 
   /** Switches to a look at once. */
@@ -574,6 +663,15 @@ export class Atmosphere {
     u.uK.value = 0;
     this.heavens(t);
     this.#relight();
+    if (!this.envMix) {
+      // Everything a change of weather needs is made while loading, not on the road.
+      this.envTo = this.pmrem._allocateTarget();
+      this.nextLive = liveCube();
+      this.nextEye = new THREE.CubeCamera(0.1, 50, this.nextLive);
+      this.#photograph(this.nextEye);
+      this.#blend(0);
+      this.scene.environment = this.env.texture;
+    }
     this.sunDir = t.sunDir;
     // Light-space axes, used to snap the shadow map to whole texels so shadows do not shimmer.
     this.ax = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), t.sunDir).normalize();
@@ -595,6 +693,8 @@ export class Atmosphere {
     if (!this.#bake(t, 2)) return false;
     this.#hang(t.key, 'B');
     this.material.uniforms.uK.value = 0;
+    if (!this.#foresee(t)) return false;
+    this.filter = null;
     this.lit = 0;
     return true;
   }
@@ -607,10 +707,18 @@ export class Atmosphere {
       u.cA.value = u.cB.value;
       u.uK.value = 0;
     }
-    // The light follows in steps too small to notice.
-    if (done || k - this.lit > 0.1) {
+    if (done) {
+      [this.env, this.envTo] = [this.envTo, this.env];
+      this.scene.environment = this.env.texture;
+      this.#photograph(this.eye);
+    } else if (k - this.lit > 0.05) {
+      // The light follows in steps too small to notice; what shiny things mirror takes its turn in between.
       this.lit = k;
-      this.#relight();
+      this.#blend(k);
+      this.stale = true;
+    } else if (this.stale) {
+      this.stale = false;
+      this.#photograph(this.eye);
     }
   }
 
