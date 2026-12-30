@@ -882,7 +882,19 @@ export function highwaySign(lines) {
           g.font = `700 ${big * 0.8}px ${SIGN_FONT}`;
           g.fillText(l.km, w - 52, y, 180);
         }
-        if (l.arrow) {
+        if (l.arrow === 'uturn') {
+          g.lineWidth = 20;
+          g.strokeStyle = '#fff';
+          g.beginPath();
+          g.moveTo(w - 146, y + 62);
+          g.lineTo(w - 146, y - 14);
+          g.arc(w - 110, y - 14, 36, Math.PI, 0);
+          g.lineTo(w - 74, y + 44);
+          g.moveTo(w - 106, y + 14);
+          g.lineTo(w - 74, y + 50);
+          g.lineTo(w - 42, y + 14);
+          g.stroke();
+        } else if (l.arrow) {
           g.save();
           g.translate(w - 110, y);
           g.rotate(l.arrow === 'left' ? -Math.PI / 4 : l.arrow === 'right' ? Math.PI / 4 : 0);

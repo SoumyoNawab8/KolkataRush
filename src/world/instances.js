@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { makeRng } from '../core/rng.js';
 
 const CHUNK = 260; // metres of track per chunk
+export const AROUND = 130; // metres that stay drawn on the side the camera looks away from
 
 export class InstanceBatcher {
   constructor(scene) {
@@ -12,6 +13,7 @@ export class InstanceBatcher {
     this.kinds = new Map();
     this.chunks = [];
     this.forest = null; // trees are looked after by forest.js
+    this.clear = null; // (x, z) => true where nothing may stand
   }
 
   /**
@@ -24,7 +26,9 @@ export class InstanceBatcher {
     this.kinds.set(name, { parts, range, thin, keep, items: [] });
   }
 
-  add(name, matrix, s, { color = null, facade = null } = {}) {
+  /** barrier: may stand where everything else has to keep clear. */
+  add(name, matrix, s, { color = null, facade = null, barrier = false } = {}) {
+    if (!barrier && this.clear?.(matrix.elements[12], matrix.elements[14])) return;
     if (this.forest?.has(name)) return void this.forest.add(name, matrix, s);
     this.kinds.get(name).items.push({ m: matrix.clone(), s, color, facade });
   }
@@ -76,10 +80,11 @@ export class InstanceBatcher {
     for (const c of this.chunks) if (c.thin) c.mesh.count = Math.max(1, Math.round(c.total * d));
   }
 
-  update(s, near, far) {
+  /** s: metres along the player's carriageway. on, back: whether the camera sees the road that way. */
+  update(s, near, far, { on, back }) {
     for (const c of this.chunks) {
       const reach = c.range === 'far' ? far : near;
-      c.mesh.visible = c.to > s - 130 && c.from < s + reach;
+      c.mesh.visible = c.to > s - (back ? reach : AROUND) && c.from < s + (on ? reach : AROUND);
     }
   }
 }

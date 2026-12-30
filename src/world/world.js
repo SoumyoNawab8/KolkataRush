@@ -2,6 +2,7 @@
 
 import { Breakables } from './breakables.js';
 import { CityKit } from './kit.js';
+import { lights } from './lampLight.js';
 
 export class World {
   constructor(scene, track, textures) {
@@ -17,7 +18,7 @@ export class World {
     this.kit.setTimeOfDay(t);
   }
 
-  /** 1 in the open, 0 under a station deck. */
+  /** 1 in the open, 0 under a station deck. s: metres along P. */
   openSky(s) {
     return this.kit.covers.some(([a, b]) => s > a && s < b) ? 0 : 1;
   }
@@ -40,23 +41,34 @@ export class World {
     }
   }
 
-  /** The nearest streetlamps to a position along the track, for the travelling point lights. */
-  lampsNear(s, count) {
-    const { lampSpots } = this.kit;
-    let i = lampSpots.findIndex((l) => l.s > s - 9);
-    if (i < 0) i = lampSpots.length - count;
-    return lampSpots.slice(i, i + count);
+  /** The next streetlamps on the player's way, for their halos. */
+  lampsNear({ ps, dir }, count) {
+    const lamps = this.kit.lampSpots.filter((l) => lights(l, dir));
+    if (dir < 0) lamps.reverse();
+    const i = lamps.findIndex((l) => (l.s - ps) * (dir < 0 ? -1 : 1) > -9);
+    return i < 0 ? [] : lamps.slice(i, i + count);
   }
 
   setStartLights(n) {
     this.hooks.setStartLights?.(n);
   }
 
-  update(time, playerS, camera, star) {
+  /** The banner over the line: 'start', 'last' (lap) or 'finish'. */
+  setBanner(text) {
+    this.hooks.setBanner?.(text);
+  }
+
+  /** s: where the player is, in metres along P. star: the same place in the world. */
+  update(time, s, camera, star) {
     camera.updateMatrixWorld();
-    this.kit.forest.update(camera, playerS);
+    // The race comes back along the road it went out on: what is drawn follows from where the camera looks.
+    const e = camera.matrixWorld.elements;
+    const { rx, rz } = this.track.P.at(s, 0, (this.here ??= {}));
+    const along = (-e[8] * rz + e[10] * rx) / (Math.hypot(e[8], e[10]) || 1);
+    const view = { on: along > -0.35, back: along < 0.35 };
+    this.kit.forest.update(camera, s, view);
     this.kit.crowd.update(camera, star);
-    this.kit.inst.update(playerS, this.near, this.far);
+    this.kit.inst.update(s, this.near, this.far, view);
     this.kit.update(time);
   }
 }

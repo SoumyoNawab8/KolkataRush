@@ -436,18 +436,21 @@ export class Crowd {
     });
   }
 
-  /** A row of people two or three deep on the player's footpath, behind the fence, from s0 to s1. */
-  line(s0, s1, rows = 2, fill = 0.85) {
+  /** A row of people two or three deep on the footpath, behind the fence, from s0 to s1. home: beside the way back. */
+  line(s0, s1, rows = 2, fill = 0.85, home = false) {
     const { kit, rng } = this;
-    const { P, half } = kit.track;
+    const { P, O, half } = kit.track;
+    const path = home ? O : P;
+    const open = home ? kit.openR : kit.openL;
+    const out = home ? 1 : -1;
     for (let r = 0; r < rows; r++) {
       for (let s = s0 + r * 0.3; s < s1; s += rng.range(0.6, 0.86)) {
         if (rng() > fill) continue;
         const i = P.indexAt(s);
-        if (P.y[i] > 0.12 || kit.openL(i) || kit.openL(Math.min(P.n - 1, i + 1))) continue;
-        const p = P.at(s, -half - 2.35 - r * 0.8 - rng.range(0, 0.25));
+        if (P.y[i] > 0.12 || open(i) || open(Math.min(P.n - 1, i + 1))) continue;
+        const p = path.at(home ? O.s[i] + s - P.s[i] : s, out * (half + 2.35 + r * 0.8 + rng.range(0, 0.25)));
         if (kit.isBlocked(p.x, p.z, 0.35)) continue;
-        this.add(p.x, 0.2, p.z, p.heading - Math.PI / 2 + rng.range(-0.3, 0.3), s);
+        this.add(p.x, 0.2, p.z, p.heading + (out * Math.PI) / 2 + rng.range(-0.3, 0.3), s);
         kit.block(p.x, p.z, 0.3);
       }
     }

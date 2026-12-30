@@ -86,6 +86,20 @@ export class CityKit {
     this.rooftopSigns = [];
     this.signalOn = { sigR: this.mat.sigR.color.clone(), sigA: this.mat.sigA.color.clone(), sigG: this.mat.sigG.color.clone() };
     this.#defineProps();
+    // The U-turns are paved right across the median. Barriers close the road beyond them, nothing else stands there.
+    this.inst.clear = (x, z) => track.turnAt(x, z, 1.4) !== null;
+    this.cuts = track.turns.map((t) => {
+      const { P } = track;
+      const reach = t.radius + track.half + 1.6;
+      let i = t.i;
+      while (Math.abs(P.s[i] - t.ps) < reach) i += t.sign;
+      return [Math.min(i, t.i), Math.max(i, t.i)]; // samples of the road from the middle of the turn to where the median goes on
+    });
+  }
+
+  /** True where the median between sample i and the next one has given way to a U-turn. */
+  isCut(i) {
+    return this.cuts.some(([a, b]) => i >= a && i < b);
   }
 
   #defineProps() {
@@ -223,8 +237,8 @@ export class CityKit {
     // Painted blocks of a metre and a half, half as long where shortKerb says so.
     for (const [vScale, off] of [[3, (i) => shortKerb(P.s[i])], [1.5, (i) => !shortKerb(P.s[i])]]) {
       this.mesh(sweep(P, kerbL, { vScale, skip: (i) => off(i) || openL(i) }), mat.kerb);
-      this.mesh(sweep(P, kerbR, { vScale, skip: off }), mat.kerb);
-      this.mesh(sweep(O, kerbL, { vScale, mirror: true, lampS, skip: off }), mat.kerb);
+      this.mesh(sweep(P, kerbR, { vScale, skip: (i) => off(i) || this.isCut(i) }), mat.kerb);
+      this.mesh(sweep(O, kerbL, { vScale, mirror: true, lampS, skip: (i) => off(i) || this.isCut(i) }), mat.kerb);
       this.mesh(sweep(O, kerbR, { vScale, mirror: true, lampS, skip: (i) => off(i) || openR(i) }), mat.kerb);
     }
 
@@ -249,11 +263,13 @@ export class CityKit {
       if (openL(i) || openL(Math.min(P.n - 1, i + 1))) this.inst.add('barricade', this.matrix(s, -half - 0.7, { yaw: Math.PI / 2, y: 0.02 }), s);
       else this.inst.add(cream(s) && (s / 3) % 6 > 1 ? 'fence_cream' : 'fence', this.matrix(s, -half - 0.6, { yaw: Math.PI / 2, y: 0.2 }), s);
     }
-    // The same along the far kerb of the other carriageway, wherever Street View shows it.
+    // The same along the far kerb of the other carriageway, wherever Street View shows it. The race comes back that way, so
+    // its side streets are closed as well.
     for (let s = 3; s < length - 3; s += 3) {
       const i = P.indexAt(s);
-      if (!farRail(s) || raised(i) || openR(i) || openR(Math.min(P.n - 1, i + 1))) continue;
-      this.inst.add('fence', this.matrix(O.s[i], half + 0.6, { path: O, yaw: Math.PI / 2, y: 0.2 }), s);
+      if (raised(i) || bridge(s)) continue;
+      if (openR(i) || openR(Math.min(P.n - 1, i + 1))) this.inst.add('barricade', this.matrix(O.s[i], half + 0.7, { path: O, yaw: -Math.PI / 2, y: 0.02 }), s);
+      else if (farRail(s)) this.inst.add('fence', this.matrix(O.s[i], half + 0.6, { path: O, yaw: Math.PI / 2, y: 0.2 }), s);
     }
     this.#elevated();
   }
@@ -281,7 +297,7 @@ export class CityKit {
       const v = P.s[i] / LAMP_SPACING;
       const w = Math.min(gap[i], 20);
       uv1.set([(a + 24) / 48, v, (a + 24 - Math.min(w, 2)) / 48, v], i * 4);
-      if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      if (i < n - 1 && !this.isCut(i)) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -294,7 +310,7 @@ export class CityKit {
 
     const wide = (i) => gap[i] > 3.4;
     const high = (i) => P.y[i] > 0.12;
-    const grown = (i) => !wide(i) && !high(i) && !fenced(P.s[i]) && !this.bridge(P.s[i]);
+    const grown = (i) => !wide(i) && !high(i) && !fenced(P.s[i]) && !this.bridge(P.s[i]) && !this.isCut(i);
     const hedge = [[-0.75, 0.15], [-0.7, 0.95], [-0.5, 1.08], [0.5, 1.08], [0.7, 0.95], [0.75, 0.15]];
     this.mesh(sweep(this.track.axis, hedge, { vScale: 2.6, uScale: 2.6, skip: (i) => !grown(i), lampS: P.s }), mat.hedge, { cast: true });
     for (let s = 3; s < P.length - 3; s += 3) {
@@ -310,6 +326,53 @@ export class CityKit {
     // Blue and white painted crash blocks on the flyovers, where nothing can grow.
     const block = [[-0.3, 0.1], [-0.26, 0.95], [0.26, 0.95], [0.3, 0.1]];
     this.mesh(sweep(this.track.axis, block, { vScale: 4, skip: (i) => !high(i) || railed(P.s[i]), lampS: P.s }), mat.parapet, { cast: true });
+  }
+
+  /**
+   * A U-turn through the median: asphalt between the carriageways, a round nose where the median ends and a kerb where it
+   * goes on, and police barricades along the outside, which close the road beyond.
+   */
+  uTurn(t) {
+    const { track, mat } = this;
+    const { P, O, C, half } = track;
+    const [a, b] = this.cuts[track.turns.indexOf(t)];
+    const pave = sweep(P, (i) => [0, 0.5, 1].map((f) => [half + (this.medianGap[i] + 0.64) * f, 0]), { from: P.s[a] + 0.01, to: P.s[b] - 0.01, vScale: ROAD_TILE });
+    // Only the bare tarmac between two lane lines of the picture, there and back.
+    const uv = pave.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, [0.3, 0.45, 0.45, 0.3][i % 4]);
+    this.mesh(pave, mat.road);
+
+    // Both ends of the median, as short paths with the road on their left and the grass on their right.
+    const path = (points) => new Path(...[0, 1, 2].map((k) => Float32Array.from(points, (p) => p[k])));
+    const edge = (i, e) => [t.x + t.rx * e, t.z + t.rz * e, track.axis.y[i]];
+    const r = t.radius - half;
+    const nose = [];
+    for (let k = 0; k <= 16; k++) {
+      const q = (Math.PI * k) / 16;
+      const [across, on] = [-Math.cos(q) * r * t.sign, Math.sin(q) * r];
+      nose.push([t.x + t.rx * across + t.tx * on, t.z + t.rz * across + t.tz * on, edge(t.i, 0)[2]]);
+    }
+    const far = a === t.i ? b : a;
+    const [p, o] = [P.at(P.s[far], half), O.at(O.s[far], -half)];
+    const cap = [[p.x, p.z, p.y], [(p.x + o.x) / 2, (p.z + o.z) / 2, p.y], [o.x, o.z, o.y]];
+    if (t.sign > 0) cap.reverse();
+    const kerb = [[0, 0], [0.04, 0.2], [0.32, 0.2]];
+    this.mesh(sweep(path(nose), kerb, { vScale: 1.5 }), mat.kerb);
+    this.mesh(sweep(path(nose), [[0.32, 0.2], [r, 0.2]], { vScale: 9, uScale: 9 }), mat.medianGrass);
+    this.mesh(sweep(path(cap), kerb, { vScale: 1.5 }), mat.kerb);
+
+    // Barricades end to end round the outside.
+    const lat = -half - 0.75;
+    const step = 2.25 / (1 + -lat / t.radius);
+    const reach = (Math.PI * t.radius) / 2;
+    const n = Math.round((reach * 2) / step);
+    for (let k = 0; k <= n; k++) {
+      const s = t.s - reach + (reach * 2 * k) / n;
+      const q = C.at(s, lat);
+      const path = Math.abs((q.x - t.x) * t.rx + (q.z - t.z) * t.rz) > t.radius + half; // the first and the last stand on the footpaths
+      this.inst.add('barricade', this.matrix(s, lat, { path: C, yaw: Math.PI / 2, y: path ? 0.2 : 0.02 + C.camber(q.x, q.z, lat, t) }), q.ps, { barrier: true });
+    }
+    this.chevrons(t.s - reach * 0.85, t.s + reach * 0.9, reach * 0.29, { path: C, lat: lat - 1.3 });
   }
 
   /** Parapets, side walls and piers wherever the road leaves the ground. */
@@ -491,7 +554,12 @@ export class CityKit {
   // ------------------------------------------------------------ street furniture
 
   lamps(from = 0, to = this.track.length, { single = () => false, grey = () => false } = {}) {
-    const { P, O, half } = this.track;
+    const { track } = this;
+    const { P, O, half } = track;
+    const at = (s, lat) => {
+      const p = P.at(s, lat);
+      return [p.x, p.z];
+    };
     const add = (name, s, lat, o, heads) => {
       const m = this.matrix(s, lat, o);
       this.inst.add(name, m, s);
@@ -506,21 +574,25 @@ export class CityKit {
       const i = P.indexAt(s);
       const gap = this.medianGap[i];
       const y = P.y[i] + 0.15;
-      const mid = gap > 3.4 && single(s) ? add('lamp_single', s, half + 1.4, { y, yaw: -L }, [[0, 10, 2.9]]) : gap > 3.4 ? add(grey(s) ? 'lamp_tri_grey' : 'lamp_tri', s, half + 1.4, { y }, TRI) : add('lamp_twin', s, half + 0.32 + gap / 2, { y, yaw: L }, [[0, 10, 2.6], [0, 10, -2.6]]);
-      this.lampSpots.push({ s, p: mid[0] });
+      const cut = track.turnAt(...at(s, half + 1.4), 1.4);
+      const mid = cut ? [] : gap > 3.4 && single(s) ? add('lamp_single', s, half + 1.4, { y, yaw: -L }, [[0, 10, 2.9]]) : gap > 3.4 ? add(grey(s) ? 'lamp_tri_grey' : 'lamp_tri', s, half + 1.4, { y }, TRI) : add('lamp_twin', s, half + 0.32 + gap / 2, { y, yaw: L }, [[0, 10, 2.6], [0, 10, -2.6]]);
+      if (mid.length === 2) this.lampSpots.push({ s, p: mid[0], side: -1 }, { s, p: mid[1], side: 1 });
+      else if (mid.length) this.lampSpots.push({ s, p: mid[0] });
       const s2 = s + LAMP_SPACING / 2;
       const j = P.indexAt(Math.min(P.length - 1, s2));
       if (s2 >= to || P.y[j] > 0.12) continue;
       const plain = s2 < this.track.gateS || single(s2);
       if (!this.openL(j)) {
         const side = plain ? add('lamp_single', s2, -half - 1.5, { y: 0.2, yaw: L }, [[0, 10, 2.9]]) : add(grey(s2) ? 'lamp_tri_grey' : 'lamp_tri', s2, -half - 1.5, { y: 0.2 }, TRI);
-        this.lampSpots.push({ s: s2, p: side[0] });
+        this.lampSpots.push({ s: s2, p: side[0], side: -1 });
       }
       if (!this.openR(j)) {
         const q = O.at(O.s[j], half + 1.5);
         const m = new THREE.Matrix4().makeRotationY(q.heading - L).setPosition(q.x, 0.2, q.z);
         this.inst.add('lamp_single', m, s2);
-        this.halos.push(new THREE.Vector3(0, 10, 2.9).applyMatrix4(m));
+        const p = new THREE.Vector3(0, 10, 2.9).applyMatrix4(m);
+        this.halos.push(p);
+        this.lampSpots.push({ s: s2, p, side: 1 });
       }
     }
   }
@@ -700,7 +772,7 @@ export class CityKit {
       for (const d of [0, 3, -3, 6, -6, 9, -9, 12, -12]) {
         if (Math.abs(d) > slack) break;
         const p = line.at(Math.min(line.length - 1, Math.max(0, m + d)));
-        if (track.clearance(p.x, p.z) < 1.75) continue;
+        if (track.clearance(p.x, p.z) < 1.75 || track.turnAt(p.x, p.z, 1.75)) continue;
         const s = home(p.x, p.z);
         this.place(pier, p.x, p.y - drop, p.z, p.heading, s);
         this.place(pier === 'pier' ? 'pier_base' : 'pier_foot', p.x, GROUND_Y + (track.clearance(p.x, p.z) < 6 ? 0.7 : 0), p.z, p.heading, s);
@@ -829,9 +901,8 @@ export class CityKit {
     if (!steel.empty) this.mesh(steel.build(), this.mat.paint, { cast: true });
   }
 
-  /** Black and yellow arrow boards along the outside of a sharp right-hander. */
-  chevrons(from, to, every = 7) {
-    const { half } = this.track;
+  /** Black and yellow arrow boards along the outside of a sharp right-hander. home: read by those who come the other way, to whom it is a left-hander. */
+  chevrons(from, to, every = 7, { path = this.track.P, lat = -this.track.half - 1.7, home = false } = {}) {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const g = c.getContext('2d');
@@ -846,18 +917,20 @@ export class CityKit {
     const board = this.signMaterial(map, { boost: 0.8 });
     const back = new GeoBuilder();
     for (let s = from; s < to; s += every) {
-      const a = this.anchor(s, -half - 1.7, { y: 0.2, yaw: Math.PI - 0.55 });
-      this.mesh(new THREE.PlaneGeometry(1.5, 1.5), board, { parent: a }).position.set(0, 2, 0.05);
+      const a = this.anchor(s, lat, { y: 0.2, yaw: home ? 0.4 : Math.PI - 0.55, path });
+      const face = this.mesh(new THREE.PlaneGeometry(1.5, 1.5), board, { parent: a });
+      face.position.set(0, 2, 0.05);
+      if (home) face.rotation.z = Math.PI;
       back.add(new THREE.BoxGeometry(1.6, 1.6, 0.06).translate(0, 2, 0), '#8c9297', a.matrixWorld.copy(a.matrix));
       back.add(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 6).translate(0, 0.6, -0.04), '#8c9297', a.matrixWorld);
     }
     this.mesh(back.build(), this.mat.metal, { cast: true });
   }
 
-  /** Overhead green direction sign spanning the player's carriageway. */
-  highwaySign(s, lines) {
-    const { half } = this.track;
-    const g = this.anchor(s, 0);
+  /** Overhead green direction sign spanning the carriageway. home: over the way back. s: metres along P. */
+  highwaySign(s, lines, { home = false } = {}) {
+    const { P, O, half } = this.track;
+    const g = home ? this.anchor(O.s[P.indexAt(s)], 0, { path: O, yaw: Math.PI }) : this.anchor(s, 0);
     const b = new GeoBuilder();
     const L = half + 1.3; // local +x is the driver's left
     const R = -half - 1.4;

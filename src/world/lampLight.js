@@ -156,6 +156,9 @@ const ease = (x) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Whether a lamp stands on the carriageway in use: side -1 is the way out, 1 the way back, 0 or none shines on both. */
+export const lights = ({ side = 0 }, dir) => side * dir < 0.35;
+
 export class LampLight {
   constructor(renderer, scene, kit) {
     this.kit = kit;
@@ -233,16 +236,19 @@ export class LampLight {
     for (const k of this.slots) if (k.spot && Math.hypot(k.spot.p.x - x, k.spot.p.z - z) < 24) k.drawn = false;
   }
 
-  /** glow: strength of the lamplight, 0 by day. s: the player, metres along the road. */
-  update(s, glow) {
+  /** glow: strength of the lamplight, 0 by day. road: where the player is, and which way the race runs there. */
+  update({ ps, dir }, glow) {
     this.on = this.count > 0 && glow > 0.02;
     shared.uLampColor.value.setRGB(0.8, 0.58, 0.32).multiplyScalar(glow * 0.5);
     if (!this.on) {
       shared.uLampCount.value = 0;
       return;
     }
-    const mid = s + (AHEAD - BACK) / 2;
-    const inside = this.kit.lampSpots.filter((l) => l.s > s - BACK && l.s < s + AHEAD && l.p.y > -50).sort((a, b) => Math.abs(a.s - mid) - Math.abs(b.s - mid)).slice(0, this.count);
+    // On the way back everything is the other way round; in a U-turn the window swings over from one to the other.
+    const back = BACK + ((AHEAD - BACK) * (1 - dir)) / 2;
+    const ahead = AHEAD + BACK - back;
+    const mid = ps + (ahead - back) / 2;
+    const inside = this.kit.lampSpots.filter((l) => l.s > ps - back && l.s < ps + ahead && l.p.y > -50 && lights(l, dir)).sort((a, b) => Math.abs(a.s - mid) - Math.abs(b.s - mid)).slice(0, this.count);
     for (const k of this.slots) if (k.spot && !inside.includes(k.spot)) k.spot = null;
     for (const l of inside) {
       if (this.slots.some((k) => k.spot === l)) continue;
@@ -252,8 +258,9 @@ export class LampLight {
     this.slots.forEach((k, i) => {
       const at = shared.uLamp.value[i];
       if (!k.spot) return void (at.w = 0);
-      const d = k.spot.s - s;
-      at.set(k.spot.p.x, k.spot.p.y, k.spot.p.z, ease((d + BACK) / 14) * ease((AHEAD - d) / 26));
+      const d = k.spot.s - ps;
+      // They fade out over a longer way in front than behind.
+      at.set(k.spot.p.x, k.spot.p.y, k.spot.p.z, ease((d + back) / (dir < 0 ? 26 : 14)) * ease((ahead - d) / (dir < 0 ? 14 : 26)));
       shared.uLampTile.value[i].set((i % COLS) / COLS, Math.floor(i / COLS) / ROWS, k.drawn ? 1 : 0, 0);
     });
     shared.uLampCount.value = LAMPS;

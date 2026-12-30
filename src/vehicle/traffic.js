@@ -10,8 +10,13 @@ import { TUNING } from './physics.js';
 import { ridden } from './motorcycle.js';
 import * as BUILT from './vehicles.data.js';
 import { makeRng } from '../core/rng.js';
+import { squeeze } from '../core/track.js';
 
 const LANES = [-5.25, -1.75, 1.75, 5.25];
+const BEHIND = 70; // metres: what falls further back than this is taken off the road
+const AHEAD = 800;
+const UNSEEN = 390; // metres from the player at which a vehicle may appear out of nothing
+const HAIRPIN = 6.5; // m/s
 
 let cache = null;
 
@@ -132,7 +137,7 @@ export class Traffic {
         return { mesh, lamp, dents, n: 0 };
       });
     }
-    this.focus = 0; // where the player is, for choosing between the two models
+    this.focus = { x: 0, z: 0 }; // where the player is, for choosing between the two models
     this.cars = [];
     this.gain = new THREE.Color();
     this.dummy = new THREE.Object3D();
@@ -141,6 +146,7 @@ export class Traffic {
     this.far = 10;
   }
 
+  /** sameWay: how many share the road ahead with the player. oncoming: how many come the other way across the median. */
   setCount(sameWay, oncoming) {
     this.near = sameWay;
     this.far = oncoming;
@@ -152,66 +158,90 @@ export class Traffic {
     return this.types[0];
   }
 
-  #spawn(oncoming, sMin, sMax, rivals = []) {
-    const { rng } = this;
+  /**
+   * Everything drives round the same circuit as the race. What the player meets on the other carriageway is on its way
+   * there: where the road doubles back it becomes traffic ahead. from, to: metres ahead of the player, along the lap for
+   * those going the same way, along the road for the others.
+   */
+  #spawn(across, player, from, to, rivals = [], unseen = UNSEEN) {
+    const { rng, track } = this;
     const type = this.#pick();
     if (this.cars.filter((c) => c.type === type).length >= type.count) return;
+    const dir = Math.sign(player.road.dir) || 1;
     for (let tries = 0; tries < 8; tries++) {
-      const s = rng.range(sMin, sMax);
+      const d = rng.range(from, to);
+      const s = across ? track.onto(player.road.ps + dir * d, -dir) : player.s + d;
+      if (s === null || (!across && d > track.lap / 2)) continue;
       const lane = rng.int(0, 3);
       const half = type.length / 2;
       // Staggered spacing guarantees there is always a gap to thread.
-      if (this.cars.some((c) => c.oncoming === oncoming && Math.abs(c.s - s) < half + c.type.length / 2 + (c.lane === lane ? 16 : 11))) continue;
-      if (!oncoming && rivals.some((r) => s - r.s > -30 && s - r.s < 40 + r.speed * 2)) continue; // not out of thin air in front of a rival
+      if (this.cars.some((c) => Math.abs(track.gap(c.s, s)) < half + c.type.length / 2 + (c.lane === lane ? 16 : 11))) continue;
+      const p = track.C.at(s, 0, this.pose);
+      if (p.turn || Math.hypot(p.x - player.x, p.z - player.z) < unseen) continue;
+      // Not out of thin air in front of a rival.
+      if (rivals.some((r) => {
+        const ahead = track.gap(r.s, s);
+        return ahead > -30 && ahead < 40 + r.speed * 2;
+      })) continue;
       const lat = LANES[lane] + (type.nimble ? rng.range(-0.9, 0.9) : 0);
-      const speed = rng.range(...type.speed) + (oncoming ? 4 : lane * 0.9);
+      const speed = rng.range(...type.speed) + lane * 0.9;
       this.cars.push({
-        at: { x: 0, z: 0, heading: 0, length: type.length, width: type.width, y0: 0.25, y1: type.length > 6 ? 3.3 : 1.45 }, type, s, lane, oncoming, lat, home: lat, lean: 0, speed, cruise: speed,
+        at: { x: p.x, z: p.z, heading: p.heading, length: type.length, width: type.width, y0: 0.25, y1: type.length > 6 ? 3.3 : 1.45 }, type, s, lane, lat, home: lat, lean: 0, speed, cruise: speed,
         yaw: 0, spin: 0, vLat: 0, hit: 0, passed: false, dent: [0, 0, 0, 0], wreck: 0, color: new THREE.Color(rng.pick(HATCH_COLORS)),
       });
       return;
     }
   }
 
-  reset(playerS) {
+  /** Shares the road with the player, rather than running on the far side of the median. */
+  #same(c, player) {
+    const d = this.track.gap(player.s, c.s);
+    return d > -BEHIND && d < AHEAD;
+  }
+
+  reset(player) {
     this.cars = [];
-    this.focus = playerS;
-    const { finishS } = this.track;
-    for (let i = 0; i < this.near; i++) this.#spawn(false, playerS + 130, Math.min(playerS + 720, finishS - 60));
-    for (let i = 0; i < this.far; i++) this.#spawn(true, Math.max(20, playerS - 60), playerS + 700);
+    this.focus = player;
+    for (let i = 0; i < this.near; i++) this.#spawn(false, player, 130, 720, [], 100);
+    for (let i = 0; i < this.far; i++) this.#spawn(true, player, -60, 700, [], 40);
   }
 
   /** Moves traffic, recycles what falls behind, and resolves contact with the player and the rivals. */
   update(dt, player, rivals = []) {
     const { track } = this;
-    const ps = player.s;
-    this.focus = ps;
+    this.focus = player;
     const racers = [player, ...rivals];
-    const keep = (c) => (c.oncoming ? c.s > ps - 70 && c.s > 12 : c.s > ps - 60 && c.s < track.length - 20);
-    this.cars = this.cars.filter(keep);
-
+    const dir = Math.sign(player.road.dir) || 1;
     let same = 0;
-    for (const c of this.cars) if (!c.oncoming) same++;
-    const ahead = ps + 430;
-    if (same < this.near && ahead < track.finishS - 120) this.#spawn(false, ahead, Math.min(ps + 780, track.finishS - 60), rivals);
-    if (this.cars.length - same < this.far && ps + 450 < track.length - 30) this.#spawn(true, ps + 450, Math.min(ps + 800, track.length - 25));
+    this.cars = this.cars.filter((c) => {
+      if (this.#same(c, player)) return ++same;
+      const { ps, dir: way } = track.C.at(c.s, 0, this.pose);
+      const ahead = (ps - player.road.ps) * dir;
+      return way * dir < 0 && ahead > -BEHIND && ahead < AHEAD + 40;
+    });
+    if (same < this.near) this.#spawn(false, player, 430, AHEAD - 20, rivals);
+    if (this.cars.length - same < this.far) this.#spawn(true, player, 450, AHEAD, rivals);
 
     for (const c of this.cars) {
       // Follow the vehicle in front.
       let limit = c.cruise;
       for (const o of this.cars) {
-        if (o === c || o.oncoming !== c.oncoming || o.lane !== c.lane) continue;
-        const gap = (c.oncoming ? c.s - o.s : o.s - c.s) - (c.type.length + o.type.length) / 2;
+        if (o === c || o.lane !== c.lane) continue;
+        const gap = track.gap(c.s, o.s) - (c.type.length + o.type.length) / 2;
         if (gap > 0 && gap < 12) limit = Math.min(limit, o.speed * (gap / 12));
       }
       // Brake for a slow or stopped racer instead of shunting them along.
-      if (!c.oncoming) {
-        for (const p of racers) {
-          if (Math.abs(p.lat - c.lat) > 2.1) continue;
-          const gap = p.s - c.s - TUNING.halfLength - c.type.length / 2;
-          if (gap > -1 && gap < 16) limit = Math.min(limit, Math.max(0, p.vf) * Math.max(0, gap / 16));
-        }
+      for (const p of racers) {
+        if (Math.abs(p.lat - c.lat) > 2.1) continue;
+        const gap = track.gap(c.s, p.s) - TUNING.halfLength - c.type.length / 2;
+        if (gap > -1 && gap < 16) limit = Math.min(limit, Math.max(0, p.vf) * Math.max(0, gap / 16));
       }
+      // Slow down in good time for a U-turn, and keep the long ones off its inside.
+      const turn = track.turns.find((t) => {
+        const to = track.gap(c.s, t.s);
+        return to > -18 && to < 60;
+      });
+      if (turn) limit = Math.min(limit, HAIRPIN + Math.max(0, track.gap(c.s, turn.s) - 20) * 0.35);
       if (c.hit > 0) {
         c.hit -= dt;
         c.speed += (0 - c.speed) * Math.min(1, dt * 0.8);
@@ -226,33 +256,37 @@ export class Traffic {
         }
       } else {
         c.speed += (limit - c.speed) * Math.min(1, dt * (limit < c.speed ? 3.2 : 1.4));
-        let want = c.home;
+        let want = turn ? Math.min(c.home, c.type.length > 6 ? -3.4 : 2) : c.home;
+        const straight = want;
         // A motorcyclist looks in the mirror and moves over in good time.
-        if (c.type.nimble && !c.oncoming) {
+        if (c.type.nimble) {
           for (const p of racers) {
-            if (c.s - p.s < -3 || c.s - p.s > 20 + p.speed || Math.abs(p.lat - c.lat) > 2.6) continue;
+            const ahead = track.gap(p.s, c.s);
+            if (ahead < -3 || ahead > 20 + p.speed || Math.abs(p.lat - c.lat) > 2.6) continue;
             const room = track.half - 0.7;
             want = p.lat + (c.lat < p.lat ? -2.9 : 2.9);
             if (Math.abs(want) > room) want = p.lat - Math.sign(want) * 2.9;
             break;
           }
         }
-        const step = clampAbs((want - c.lat) * Math.min(1, dt * (want === c.home ? 0.7 : 3)), dt * 5);
+        const step = clampAbs((want - c.lat) * Math.min(1, dt * (want === straight ? 0.7 : 3)), dt * 5);
         c.lat += step;
         c.lean += (step / Math.max(dt, 1e-4) * 0.09 - c.lean) * Math.min(1, dt * 6);
         c.yaw += (0 - c.yaw) * Math.min(1, dt * 1.6);
       }
       // Badly hit: it rolls to a halt with its hazard lamps going.
       if (c.wreck > 0.5) c.cruise = 0;
-      c.s += (c.oncoming ? -c.speed : c.speed) * dt;
-      if (!c.oncoming) for (const p of racers) this.#contact(c, p, p === player);
+      const { k } = track.C.at(c.s, 0, this.pose);
+      c.s = THREE.MathUtils.euclideanModulo(c.s + (c.speed * dt) / squeeze({ k }, c.lat), track.lap);
+      for (const p of racers) this.#contact(c, p, p === player);
     }
   }
 
   /** own: it is the player, who is rewarded for close passes. */
   #contact(c, p, own) {
     const T = TUNING;
-    const ds = c.s - p.s;
+    const wide = squeeze(p.road, (p.lat + c.lat) / 2);
+    const ds = this.track.gap(p.s, c.s) * wide;
     if (Math.abs(ds) > 14) return;
     const road = p.road;
     let rel = p.heading - road.heading;
@@ -311,7 +345,7 @@ export class Traffic {
       const front = Math.sign(ds);
       p.x -= tx * front * os * share;
       p.z -= tz * front * os * share;
-      c.s += front * os * (1 - share);
+      c.s += (front * os * (1 - share)) / wide;
       const rv = Math.max(0, (along - c.speed) * front);
       impact = rv;
       p.vx -= tx * front * rv * share * 1.15;
@@ -353,17 +387,13 @@ export class Traffic {
     const { dummy, pose, track } = this;
     for (const c of this.cars) {
       const t = c.type;
-      const d = t.draws[Math.abs(c.s - this.focus) < PLAIN_FROM ? 0 : t.draws.length - 1];
+      track.C.at(c.s + c.speed * extrapolate, c.lat, pose);
+      const d = t.draws[Math.hypot(pose.x - this.focus.x, pose.z - this.focus.z) < PLAIN_FROM ? 0 : t.draws.length - 1];
       if (d.n >= t.count) continue;
-      const path = c.oncoming ? track.O : track.P;
-      const s = c.s + (c.oncoming ? -c.speed : c.speed) * extrapolate;
-      // Oncoming cars drive the O path backwards; both paths share sample indices, not arc lengths.
-      const at = c.oncoming ? s * (track.O.length / track.P.length) : s;
-      path.at(Math.min(path.length - 1, Math.max(0, at)), c.lat, pose);
       dummy.position.set(pose.x, pose.y + 0.03, pose.z);
       Object.assign(c.at, { x: pose.x, y: pose.y, z: pose.z, heading: pose.heading + c.yaw });
-      dummy.rotation.set(0, pose.heading + c.yaw + (c.oncoming ? Math.PI : 0), 0);
-      dummy.rotateX((c.oncoming ? 1 : -1) * Math.atan(pose.slope));
+      dummy.rotation.set(0, pose.heading + c.yaw, 0);
+      dummy.rotateX(-Math.atan(pose.slope));
       if (c.lean) dummy.rotateZ(c.lean);
       dummy.updateMatrix();
       d.mesh.setMatrixAt(d.n, dummy.matrix);

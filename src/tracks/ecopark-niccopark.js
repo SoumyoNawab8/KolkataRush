@@ -1,14 +1,15 @@
-// Map 1: Eco Park Gate 1 to Nicco Park, along the real roads of New Town, Sector V and Salt Lake, Kolkata.
+// Map 1: Eco Park Gate 1 to Nicco Park and back, along the real roads of New Town, Sector V and Salt Lake, Kolkata.
 //
 // The route follows Biswa Bangla Sarani south from Eco Park, turns right under Biswa Bangla Gate at
 // Narkel Bagan, crosses the canal flyover past Nazrul Tirtha and the bridge into Salt Lake Sector V. Beyond
 // Technopolis it bends left beside the Kestopur canal, runs below the two metro stations, takes the
-// Nabadiganta flyover and follows the Salt Lake Bypass to the gate of Nicco Park.
+// Nabadiganta flyover and follows the Salt Lake Bypass to the gate of Nicco Park. There it turns through the median and
+// comes home along the other carriageway of the same roads, to turn once more at Gate 1.
 // Road centre-lines, the metro lines, building footprints, water and parks come from OpenStreetMap
 // (see tools/map/build_map.py and build_nicco.py). Positions are metres from the gate, x east and z south.
 
 import { SEEN, UNMAPPED, UNMAPPED_AT } from './data/street-view.js';
-import { biswaBanglaGate, ecoParkGate, finishArch, startGantry, technopolis } from '../world/landmarks.js';
+import { biswaBanglaGate, ecoParkGate, startGantry, technopolis } from '../world/landmarks.js';
 import { conventionCentre, frameOffice, hoardings, metroWorks, nazrulTirtha, overDeck, powerLine, ribbonOffice, siteFence, skywalk, steelFlyover, streetSigns } from '../world/places.js';
 import { canalBridge, citySquare, clearedGround, concreteFrame, cornerDrum, estateGate, fillingStation, gateGarden, gateHall, moundGarden, pierOffice, policeCabin, rainbowFence, subwayPorch, vivekaTirtha, wayPylon } from '../world/townPlaces.js';
 import { saltLake, saltLakeGreen, saltLakeMetro } from '../world/saltLakePlaces.js';
@@ -43,19 +44,22 @@ const ADS = [
 ];
 
 export default {
-  id: 'eco-park-nicco-park',
+  id: 'eco-park-nicco-park-circuit',
   number: 1,
-  name: 'Eco Park to Nicco Park',
-  via: 'via Biswa Bangla Gate',
+  name: 'Eco–Nicco Park circuit',
+  via: 'Eco Park to Nicco Park and back',
   seed: 2026,
 
   roadHalf: 8, // half width of the player's carriageway
   axis: map.axis,
   gate: map.gate,
 
-  // Race
-  startS: map.startS,
+  // Race: out along one carriageway, back along the other, with a U-turn at either end. The one at Nicco Park is mapped
+  // there, thirty-odd metres before the entrance; at Gate 1 it is the opening in the median that the police keep shut.
+  startS: map.startS + 19,
   finishS: map.finishS,
+  turns: { far: 8456, home: 512 },
+  maxLaps: 3,
   checkpoints: [
     { name: 'Convention Centre', at: 1900 },
     { name: 'Biswa Bangla Gate', at: 'gate' },
@@ -63,12 +67,17 @@ export default {
     { name: 'Sector V bridge', at: 5250 },
     { name: 'Technopolis', at: 5964 },
     { name: 'Nabadiganta flyover', at: 7130 },
+    { name: 'Nicco Park', at: 'turn' },
+    { name: 'Technopolis', at: 5964, home: true },
+    { name: 'Nazrul Tirtha', at: 4409, home: true },
+    { name: 'Biswa Bangla Gate', at: 'gate', home: true },
+    { name: 'Convention Centre', at: 1900, home: true },
   ],
   landmarks: [
-    { name: 'Eco Park Gate 1', at: map.startS },
+    { name: 'Eco Park Gate 1', at: map.startS + 19 },
     { name: 'Biswa Bangla Gate', at: 'gate', label: 'below' },
     { name: 'Technopolis', at: 5964, label: 'above' },
-    { name: 'Nicco Park', at: 'finish', label: 'below' },
+    { name: 'Nicco Park', at: 8456, label: 'below' },
   ],
 
   /** Describes the surroundings with the city kit. Returns hooks the game calls during a race. */
@@ -94,10 +103,10 @@ export default {
     kit.water(map.water, map.canals);
 
     // Landmarks first, so buildings and trees keep clear of them.
-    const setStartLights = startGantry(kit, S + 8);
-    ecoParkGate(kit, S + 78);
+    const hooks = startGantry(kit, S - track.grid);
+    ecoParkGate(kit, at(583));
     biswaBanglaGate(kit);
-    finishArch(kit, F);
+    for (const t of track.turns) kit.uTurn(t);
     technopolis(kit, -3491, -118, 2.696);
     steelFlyover(kit, at(1828));
     skywalk(kit, at(1868), at(2052), at(1986));
@@ -116,7 +125,7 @@ export default {
     pierOffice(kit, -1641, -409);
     estateGate(kit, -2158, -359.5);
     subwayPorch(kit, -2133.7, -354.5);
-    policeCabin(kit, 235, -648);
+    policeCabin(kit, 249.5, -642.8);
     gateGarden(kit, [62, -93], [54, -101], [at(2318), at(2388), -track.half - 11]);
     wayPylon(kit, -280, -83);
     canalBridge(kit, at(1818), at(1886));
@@ -184,7 +193,28 @@ export default {
       { bn: 'নিক্কো পার্ক', en: 'Nicco Park', km: '1.4 km' },
     ]);
     kit.highwaySign(at(7950), [{ bn: 'নিক্কো পার্ক', en: 'Nicco Park', km: '500 m' }]);
+    kit.highwaySign(at(8290), [{ bn: 'ইউ-টার্ন', en: 'U-turn', arrow: 'uturn', km: '' }]);
     kit.chevrons(gate - 34, gate + 24);
+    // The same for the way back, read in the other direction.
+    const home = (s, lines) => kit.highwaySign(s, lines, { home: true });
+    home(at(8230), [
+      { bn: 'নিউ টাউন', en: 'New Town', arrow: 'up' },
+      { bn: 'ইকো পার্ক', en: 'Eco Park Gate 1', km: '7.8 km' },
+    ]);
+    home(at(6700), [{ bn: 'টেকনোপলিস', en: 'Technopolis', km: '700 m' }]);
+    home(at(5640), [
+      { bn: 'বিশ্ব বাংলা গেট', en: 'Biswa Bangla Gate', km: '3.2 km' },
+      { bn: 'ইকো পার্ক', en: 'Eco Park Gate 1', km: '5.2 km' },
+    ]);
+    home(at(4700), [{ bn: 'নজরুল তীর্থ', en: 'Nazrul Tirtha', km: '300 m' }]);
+    home(gate + 290, [
+      { bn: 'ইকো পার্ক', en: 'Eco Park Gate 1', arrow: 'left' },
+      { bn: 'বিমানবন্দর', en: 'Airport', arrow: 'left' },
+    ]);
+    home(at(1500), [{ bn: 'ইকো পার্ক', en: 'Eco Park Gate 1', arrow: 'up', km: '1 km' }]);
+    home(at(690), [{ bn: 'ইউ-টার্ন', en: 'U-turn', arrow: 'uturn', km: '' }]);
+    const bend = (s) => track.O.s[track.P.indexAt(s)];
+    kit.chevrons(bend(gate - 24), bend(gate + 34), 7, { path: track.O, lat: -track.half - 1.4, home: true });
 
     const ads = ADS.map(([bg, fg, bn, en]) => textPanel(1024, 546, { bg, border: '#f6f3ea', items: [{ text: bn, bengali: true, size: 150, y: 0.34, color: fg, max: 0.86 }, { text: en, size: 118, y: 0.73, color: fg, max: 0.88 }] }));
     [[1480, 'left'], [2290, 'left'], [2700, 'left'], [3330, 'right'], [3860, 'right'], [4640, 'left'], [4990, 'right'], [5560, 'left']].forEach(([s, side], i) => kit.billboard(at(s), side, ads[i % ads.length], side === 'left' && s > 2600 ? 21 : 9));
@@ -236,6 +266,20 @@ export default {
     clearedGround(kit, at(950), at(1318));
 
     streetLife(kit, 20, L - 40);
+    // Traffic held up behind the barricades, on the carriageway that leads to them, until the race is over.
+    const held = [
+      [['taxi', 5.4, 0], ['private', 8.4, 1], ['auto', 4.6, 2], ['hatch', 5.2, 3], ['cab', 12, 0], ['taxi', 11.4, 2], ['minibus', 14.5, 3], ['auto', 16, 1], ['auto', 19.4, 1], ['coach', 23, 0], ['cab', 17.5, 2]],
+      [['minibus', 6.6, 0], ['cab', 5, 1], ['taxi', 5.6, 2], ['auto', 4.4, 3], ['auto', 8, 3], ['hatch', 11.2, 1], ['private', 14.6, 2], ['taxi', 14, 0]],
+    ];
+    track.turns.forEach((t, k) => {
+      const path = t.sign > 0 ? track.O : track.P;
+      const [s, out] = [path.s[t.i], t.sign * (t.radius + track.half + 1.6)];
+      for (const [name, back, lane] of held[k]) {
+        const lat = -5.25 + lane * 3.5;
+        const p = path.at(s + out + t.sign * back, lat);
+        kit.place(`parked_${name}`, p.x, p.y + 0.07 * (1 - Math.abs(lat) / track.half), p.z, p.heading + (t.sign > 0 ? Math.PI : 0) + 0.03 * (((back * 7) % 3) - 1), track.P.s[p.i]);
+      }
+    });
     for (const [p, dock] of cycles) kit.place('bicycle', p.x, p.y, p.z, dock.yaw, dock.s);
     // Autos waiting for passengers by the garden before the gate.
     for (let i = 0; i < 6; i++) {
@@ -246,11 +290,17 @@ export default {
     // Crowds where people would gather, small knots of them in between, and somebody at every tea stall.
     const { crowd } = kit;
     crowd.line(S - 22, S + 62, 3);
-    for (const c of track.checkpoints ?? []) if (c.s > S + 200 && c.s < F - 200) crowd.line(c.s - 78, c.s - 24, 3);
+    for (const c of track.checkpoints) if (c.dir > 0) crowd.line(c.ps - 78, c.ps - 24, 3);
     crowd.line(gate + 24, gate + 74, 3);
-    crowd.line(F - 95, F + 26, 3, 0.92);
+    const [far, home1] = track.turns;
+    crowd.line(far.ps - 95, far.ps + 6, 3, 0.92);
     const some = makeRng(77);
     for (let s = S + 190; s < F - 140; s += some.range(130, 260)) crowd.line(s, s + some.range(4, 15), some.int(1, 2), 0.8);
+    // The other footpath sees the race come home.
+    for (const c of track.checkpoints) if (c.dir < 0) crowd.line(c.ps + 24, c.ps + 74, 2, 0.8, true);
+    crowd.line(far.ps - 60, far.ps - 4, 2, 0.85, true);
+    crowd.line(home1.ps + 6, home1.ps + 90, 2, 0.85, true);
+    for (let s = S + 240; s < F - 240; s += some.range(170, 320)) crowd.line(s, s + some.range(4, 13), some.int(1, 2), 0.8, true);
     for (const t of kit.stalls) crowd.atStall(t);
 
     // Lamps and planting, following what lines each stretch.
@@ -304,6 +354,6 @@ export default {
     saltLakeGreen(kit, map);
     kit.finish({ rooftopNames: ROOFTOP_NAMES });
 
-    return { setStartLights };
+    return hooks;
   },
 };

@@ -167,7 +167,8 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
 #routeFill { height: 100%; border-radius: 5px; background: var(--stripes); background-size: auto; clip-path: inset(0 100% 0 0 round 5px); }
 #routePins i { position: absolute; top: 50%; width: 15px; height: 15px; margin: -7.5px; border-radius: 50%; background: var(--sign); border: 3px solid var(--chalk); }
 #routePins i.done { background: var(--taxi); }
-#percent { width: 48px; font-size: 20px; font-weight: 700; }
+#lap { white-space: nowrap; font-size: 17px; font-weight: 700; }
+#lapNo { font-size: 26px; color: var(--taxi); }
 
 .corner { position: absolute; top: calc(16px + var(--st)); right: calc(20px + var(--sr)); display: flex; gap: 12px; align-items: flex-start; }
 #minimap { width: 178px; height: 178px; }
@@ -329,7 +330,7 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   .sign canvas { width: clamp(42px, 13vh, 58px); height: clamp(42px, 13vh, 58px); }
   .sign h2 { font-size: clamp(14px, 2.3vw, 19px); white-space: nowrap; }
   .sign p, .sign .map-no { display: none; }
-  .sign dl div:first-child dt { display: none; } /* 5.5 km speaks for itself */
+  .sign dl div:first-child dt { display: none; } /* a distance speaks for itself */
   .sign dl { gap: 14px; margin-top: 3px; }
   .sign dl div { display: flex; align-items: baseline; gap: 6px; }
   .sign dt { font-size: 12px; }
@@ -363,7 +364,8 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   #split b { font-size: 17px; }
   .clock { top: calc(10px + var(--st)); left: calc(18px + var(--sl)); }
   .route { top: calc(12px + var(--st)); width: min(36vw, 100vw - 390px); gap: 8px; }
-  #percent { width: 34px; font-size: 16px; }
+  #lap { font-size: 13px; }
+  #lapNo { font-size: 18px; }
   .route-line { height: 7px; }
   #routePins i { width: 12px; height: 12px; margin: -6px; border-width: 2px; }
   .corner { top: calc(8px + var(--st)); right: calc(12px + var(--sr)); gap: 8px; }
@@ -466,7 +468,7 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   .sign canvas { width: 58px; height: 58px; }
   .sign h2 { font-size: clamp(15px, 4.6vw, 20px); white-space: nowrap; }
   .sign p, .sign .map-no { display: none; }
-  .sign dl div:first-child dt { display: none; } /* 5.5 km speaks for itself */
+  .sign dl div:first-child dt { display: none; } /* a distance speaks for itself */
   .sign dl { gap: 14px; margin-top: 3px; }
   .sign dl div { display: flex; align-items: baseline; gap: 6px; }
   .sign dt { font-size: 12px; }

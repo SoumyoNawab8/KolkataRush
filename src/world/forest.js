@@ -2,6 +2,7 @@
 // the full model close by, a lighter one in the middle distance, and further out a picture of itself.
 
 import * as THREE from 'three';
+import { AROUND } from './instances.js';
 import { weather } from './shading.js';
 
 const CAP = [140, 320]; // most instances of one kind drawn in full and light
@@ -171,7 +172,7 @@ export class Forest {
     return lo;
   }
 
-  update(camera, s) {
+  update(camera, s, { on, back } = { on: true, back: true }) {
     const e = camera.matrixWorld.elements;
     const [cx, cz] = [e[12], e[14]];
     let [fx, fz] = [-e[8], -e[10]];
@@ -183,8 +184,8 @@ export class Forest {
     let far = 0;
     const fm = this.pictures.instanceMatrix.array;
     const ft = this.tiles.array;
-    const end = this.#from(s + this.far);
-    for (let i = this.#from(s - 130); i < end; i++) {
+    const end = this.#from(s + (on ? this.far : AROUND));
+    for (let i = this.#from(s - (back ? this.far : AROUND)); i < end; i++) {
       const k = kinds[kind[i]];
       const o = i * 16;
       const dx = m[o + 12] - cx;

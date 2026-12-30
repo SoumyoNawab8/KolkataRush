@@ -1216,7 +1216,8 @@ function dividerPosts(kit, strip, from, to) {
   const faces = [[], []];
   let k = 0;
   for (let s = from; s < to; s += 3, k++) {
-    if (P.y[P.indexAt(s)] > 0.12) continue;
+    const at = P.at(s, half + 0.16);
+    if (at.y > 0.12 || kit.track.turnAt(at.x, at.z, 1)) continue;
     const m = kit.matrix(s, half + 0.16, { y: PATH });
     const p = strip.pen('paint', s, m);
     for (let q = 0; q < 5; q++) p.cyl(0.07, 0.07, 0.24, q % 2 ? '#f4f4f0' : '#cf2a20', 0, 0.12 + q * 0.24, 0, 10);
@@ -1359,7 +1360,8 @@ export function saltLake(kit, map, { orange }) {
   nalbanStation(kit, strip, at(map.beyond.stations[1].s));
   steelBarriers(strip, at(8138), at(8186), half + 0.9);
   medianRailings(strip, at(8192), at(8346));
-  steelBarriers(strip, at(8448), at(8482), half + 0.9);
+  steelBarriers(strip, at(8424), at(8453), half + 0.9);
+  steelBarriers(strip, at(8484), at(8512), half + 0.9);
   foodStalls(kit, at(8384), at(8424));
   wall(strip, 'coral', at(8346), at(8440), 'left', 24);
 
@@ -1388,7 +1390,7 @@ export function saltLakeGreen(kit, map) {
 
   // Where the median is a garden it has a clipped hedge along each kerb.
   const clipped = [[-0.55, 0.12], [-0.5, 0.78], [-0.36, 0.88], [0.36, 0.88], [0.5, 0.78], [0.55, 0.12]];
-  const bare = (i) => P.s[i] < at(7742) || (P.s[i] > at(8134) && P.s[i] < at(8348)) || (P.s[i] > at(8444) && P.s[i] < at(8486)) || P.y[i] > 0.12 || kit.medianGap[i] < 4;
+  const bare = (i) => P.s[i] < at(7742) || (P.s[i] > at(8134) && P.s[i] < at(8348)) || (P.s[i] > at(8420) && P.s[i] < at(8516)) || P.y[i] > 0.12 || kit.medianGap[i] < 4;
   for (const [path, sign] of [[P, 1], [O, -1]]) kit.mesh(sweep(path, clipped.map(([l, h]) => [l + sign * (half + 1.25), h]), { vScale: 2.6, uScale: 2.6, skip: bare, mirror: sign < 0, lampS: P.s }), kit.mat.hedge, { cast: true });
   // A lower one close behind the kerb, broken here and there, where the verge is planted.
   const low = [[-0.4, 0.12], [-0.36, 0.55], [-0.24, 0.62], [0.24, 0.62], [0.36, 0.55], [0.4, 0.12]];

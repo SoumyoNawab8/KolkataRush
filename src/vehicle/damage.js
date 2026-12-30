@@ -10,6 +10,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Damage {
   constructor() {
+    this.frail = 1; // how much a blow counts: less in a longer race
     this.reset();
   }
 
@@ -41,10 +42,10 @@ export class Damage {
     const force = clamp((impact - 2.4) / 27, 0, 1) ** 1.15; // a scrape costs little, a crash a lot
     if (force <= 0) return 0;
     this.hits++;
-    this.strain += wear(force);
+    this.strain += wear(force) * this.frail;
     const end = clamp((Math.abs(z) - 0.9) / 1.2, 0, 1);
     const flank = clamp(Math.abs(x) / 0.9, 0, 1) * (1 - end * 0.6);
-    const add = (k, v) => (this[k] = Math.min(1, this[k] + v));
+    const add = (k, v) => (this[k] = Math.min(1, this[k] + v * Math.sqrt(this.frail)));
     add(z > 0 ? 'front' : 'rear', force * end * 1.05);
     add(x > 0 ? 'left' : 'right', force * flank * 1.05);
     if (end > 0.4) {

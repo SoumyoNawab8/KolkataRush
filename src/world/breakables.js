@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { TUNING } from '../vehicle/physics.js';
+import { squeeze } from '../core/track.js';
 import { GROUND_Y } from './kit.js';
 
 /**
@@ -26,7 +27,7 @@ const KINDS = {
 };
 export const BREAKABLE = Object.keys(KINDS);
 
-const CELL = 12; // metres of road per bucket of the index
+const CELL = 12; // metres of the circuit per bucket of the index
 const SHARDS = 220;
 const UP = new THREE.Vector3(0, 1, 0);
 const NONE = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -42,21 +43,32 @@ export class Breakables {
     this.pools = {};
     this.bill = 0;
     this.count = 0;
-    const { P, half } = this.track;
+    const { C, half, turns } = this.track;
     const at = new THREE.Vector3();
+    const from = {};
     for (const name of BREAKABLE) {
       const def = KINDS[name];
       const { placed = [], parts } = kit.inst.kinds.get(name);
       for (const it of placed) {
         at.setFromMatrixPosition(it.m);
-        const q = P.at(it.s);
-        const lat = (at.x - q.x) * q.rx + (at.z - q.z) * q.rz;
-        if (Math.abs(lat) > half + 3.2) continue; // out of the car's reach
-        const o = { name, def, m: it.m, refs: it.refs, s: it.s, lat, x: at.x, y: at.y, z: at.z, down: false };
+        const o = { name, def, m: it.m, refs: it.refs, x: at.x, y: at.y, z: at.z, on: false, down: false }; // on: it stands on the asphalt
+        // What stands on the median can be hit on the way out and on the way back; by a U-turn, from there too.
+        const known = [];
+        for (const s of [this.track.onto(it.s, 1), this.track.onto(it.s, -1), ...turns.map((t) => (Math.hypot(t.x - at.x, t.z - at.z) < 45 ? t.s : null))]) {
+          if (s === null) continue;
+          const q = C.project(at.x, at.z, C.at(s, 0, from).i, {}, s);
+          if (Math.abs(q.lat) > half + 3.2 || Math.hypot(q.x + q.rx * q.lat - at.x, q.z + q.rz * q.lat - at.z) > 1) continue; // out of the car's reach
+          if (known.some((k) => Math.abs(this.track.gap(k.s, q.s)) < 2)) continue;
+          known.push({ o, s: q.s, lat: q.lat });
+          if (Math.abs(q.lat) < half) o.on = true;
+        }
+        if (!known.length) continue;
         if (def.post) this.#lightsOf(o);
-        const c = Math.floor(it.s / CELL);
-        if (!this.cells.has(c)) this.cells.set(c, []);
-        this.cells.get(c).push(o);
+        for (const k of known) {
+          const c = this.#cell(k.s);
+          if (!this.cells.has(c)) this.cells.set(c, []);
+          this.cells.get(c).push(k);
+        }
       }
       this.pools[name] = {
         next: 0,
@@ -103,10 +115,14 @@ export class Breakables {
     o.spots = lampSpots.filter((l) => Math.hypot(l.p.x - o.x, l.p.z - o.z) < 3.6);
   }
 
+  #cell(s) {
+    return Math.floor(THREE.MathUtils.euclideanModulo(s, this.track.lap) / CELL);
+  }
+
+  /** What stands within reach of a place on the circuit: [{ o, s, lat }]. */
   #near(s, reach) {
-    const out = [];
-    for (let c = Math.floor((s - reach) / CELL); c <= Math.floor((s + reach) / CELL); c++) out.push(...(this.cells.get(c) || []));
-    return out;
+    const cells = new Set([this.#cell(s - reach), this.#cell(s), this.#cell(s + reach)]); // reach is shorter than a cell
+    return [...cells].flatMap((c) => this.cells.get(c) || []);
   }
 
   /** Every physics step: what does the car touch? Returns the things that broke. */
@@ -119,12 +135,12 @@ export class Breakables {
     const wide = Math.abs(Math.cos(rel)) * T.halfWidth + Math.abs(Math.sin(rel)) * T.halfLength;
     const outside = Math.abs(p.lat) + wide > half + 0.18;
     const hits = [];
-    for (const o of this.#near(p.s, 5)) {
+    for (const { o, s, lat } of this.#near(p.s, 5)) {
       if (o.down || (!o.def.loose && !outside)) continue;
-      if (Math.abs(o.s - p.s) > long + o.def.along || Math.abs(o.lat - p.lat) > wide + o.def.across) continue;
+      if (Math.abs(this.track.gap(p.s, s)) * squeeze(p.road, lat) > long + o.def.along || Math.abs(lat - p.lat) > wide + o.def.across) continue;
       if (p.speed < 1.2) continue;
       if (o.def.post && p.speed < 9) continue;
-      hits.push(this.#smash(o, p, 1));
+      hits.push(this.#smash(o, p, 1, lat));
     }
     return hits;
   }
@@ -134,18 +150,18 @@ export class Breakables {
     const { half } = this.track;
     if (impact < 3.4) return [];
     const hits = [];
-    for (const o of this.#near(p.s, 6)) {
-      if (o.down || o.def.loose || Math.sign(o.lat) !== side) continue;
-      const d = o.s - p.s - 1.1;
-      const deep = Math.abs(o.lat) - half;
+    for (const { o, s, lat } of this.#near(p.s, 6)) {
+      if (o.down || o.def.loose || Math.sign(lat) !== side) continue;
+      const d = this.track.gap(p.s, s) * squeeze(p.road, lat) - 1.1;
+      const deep = Math.abs(lat) - half;
       if (deep > 1.7 || Math.abs(d) > o.def.along + 1.1) continue;
       if (o.def.post && (impact < 7.5 || Math.abs(d) > 1.6)) continue;
-      hits.push(this.#smash(o, p, Math.min(1, impact / 12)));
+      hits.push(this.#smash(o, p, Math.min(1, impact / 12), lat));
     }
     return hits;
   }
 
-  #smash(o, p, force) {
+  #smash(o, p, force, lat) {
     o.down = true;
     this.broken.push(o);
     if (!p.rival) { // the player only pays for their own mess
@@ -156,7 +172,7 @@ export class Breakables {
       mesh.setMatrixAt(i, NONE);
       mesh.instanceMatrix.needsUpdate = true;
     }
-    const side = Math.sign(o.lat - p.lat) || 1;
+    const side = Math.sign(lat - p.lat) || 1;
     const push = Math.min(p.speed, 42);
     const f = p.vx / Math.max(p.speed, 1);
     const g = p.vz / Math.max(p.speed, 1);
@@ -170,7 +186,7 @@ export class Breakables {
     const q = new THREE.Quaternion();
     const at = new THREE.Vector3();
     o.m.decompose(at, q, scale);
-    const body = { o, pool, slot, scale, q, x: at.x, y: at.y, z: at.z, still: 0, floor: Math.abs(o.lat) < this.track.half ? o.y : Math.max(o.y, GROUND_Y) };
+    const body = { o, pool, slot, scale, q, x: at.x, y: at.y, z: at.z, still: 0, floor: o.on ? o.y : Math.max(o.y, GROUND_Y) };
     if (o.def.post) {
       // Topples about its foot, away from the blow.
       const dx = f * 0.8 + road.rx * side * 0.5;

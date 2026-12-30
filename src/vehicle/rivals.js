@@ -1,6 +1,7 @@
 // Three rivals on the grid. Each drives a car with the player's own physics, so they slide, run wide and get hurt by
 // the same rules; what follows here is what goes on in their heads, and what happens when cars touch.
 
+import { squeeze } from '../core/track.js';
 import { CarPhysics, TUNING } from './physics.js';
 import { wear } from './damage.js';
 import { rivalsTo } from './designs.js';
@@ -33,8 +34,9 @@ const reach = (p) => {
 
 /** Two racing cars touch: they are pushed apart and trade speed. Both are told where they were struck. */
 export function bump(a, b) {
-  const ds = b.s - a.s;
   const dl = b.lat - a.lat;
+  const wide = squeeze(a.road, a.lat + dl / 2);
+  const ds = a.track.gap(a.s, b.s) * wide;
   if (Math.abs(ds) > 5.2 || Math.abs(dl) > 5.2) return 0;
   const [al, aw] = reach(a);
   const [bl, bw] = reach(b);
@@ -51,7 +53,7 @@ export function bump(a, b) {
     p.x += nx * k;
     p.z += nz * k;
     if (aside) p.lat += k * sign;
-    else p.s += k * sign;
+    else p.s += (k * sign) / wide;
   }
   const closing = Math.max(0, (a.vx - b.vx) * nx + (a.vz - b.vz) * nz);
   const j = closing * 0.6;
@@ -84,6 +86,7 @@ export class Rivals {
     this.phys = this.list.map((r) => r.phys);
     this.clock = 0;
     this.playerPace = 40; // how fast the player has been going lately, m/s
+    this.frail = 1; // how much a blow counts: less in a longer race
   }
 
   /** Builds whatever the player's change to this car will need. Returns the new bodies, still unseen. */
@@ -121,7 +124,7 @@ export class Rivals {
     }
   }
 
-  /** One physics step. player: the player's car. traffic: vehicles going the same way. */
+  /** One physics step. player: the player's car. traffic: every other vehicle. */
   update(dt, player, traffic) {
     this.clock += dt;
     this.playerPace += (player.speed - this.playerPace) * Math.min(1, dt / 5);
@@ -140,7 +143,8 @@ export class Rivals {
       }
       const input = this.clock < r.react ? NOBODY : this.#drive(r, dt);
       p.step(dt, input);
-      if (r.time === null && p.s >= this.track.finishS) r.time = this.clock - (p.s - this.track.finishS) / Math.max(p.speed, 1);
+      const over = p.s - this.track.goal;
+      if (r.time === null && over >= 0) r.time = this.clock - over / Math.max(p.speed, 1);
     }
     const all = [player, ...this.phys];
     for (let i = 0; i < all.length; i++) for (let k = i + 1; k < all.length; k++) bump(all[i], all[k]);
@@ -151,13 +155,12 @@ export class Rivals {
     const far = 45 + p.speed * 2.6;
     const seen = [];
     for (const c of traffic) {
-      if (c.oncoming) continue;
-      const ds = c.s - p.s;
+      const ds = this.track.gap(p.s, c.s);
       if (ds > -12 && ds < far) seen.push({ ds, lat: c.lat, drift: c.vLat, v: c.speed, hl: c.type.length / 2, hw: c.type.width / 2 });
     }
     for (const o of [player, ...this.phys]) {
       if (o === p) continue;
-      const ds = o.s - p.s;
+      const ds = this.track.gap(p.s, o.s);
       if (ds > -14 && ds < far) seen.push({ ds, lat: o.lat, drift: o.vx * o.road.rx + o.vz * o.road.rz, v: o.vf, hl: TUNING.halfLength, hw: TUNING.halfWidth });
     }
     return seen;
@@ -198,9 +201,10 @@ export class Rivals {
     const p = r.phys;
     const v = Math.max(p.speed, 6);
     const seen = this.#around(p, player, traffic);
-    // Bends are taken on the inside; on the straight everyone has a place of their own.
-    const { k: bend } = track.P.at(Math.min(track.length - 1, p.s + 12 + v * 0.9), 0, (r.ahead ??= {}));
-    const line = clamp(r.home - bend * 420, -5, 5);
+    // Bends are taken on the inside; on the straight everyone has a place of their own. A U-turn is entered wide.
+    const { k: bend } = track.C.at(p.s + 12 + v * 0.9, 0, (r.ahead ??= {}));
+    const hairpin = Math.abs(bend) > 0.05 || Math.abs(p.road.k) > 0.05;
+    const line = hairpin ? r.home * 0.6 - 1.5 : clamp(r.home - bend * 420, -5, 5);
     let best = -Infinity;
     let want = r.want;
     const drift = p.vx * p.road.rx + p.vz * p.road.rz;
@@ -218,12 +222,12 @@ export class Rivals {
     const grip = 17 * r.bend * p.grip;
     let limit = 90;
     for (let a = 0; a < v * 1.8; a += 8) {
-      const k = Math.abs(track.P.at(Math.min(track.length - 1, p.s + a), 0, r.ahead).k);
+      const k = Math.abs(track.C.at(p.s + a, 0, r.ahead).k);
       limit = Math.min(limit, Math.sqrt(grip / Math.max(k, 1e-4) + a * 16 * p.grip));
     }
     // Far ahead they ease off, and let nobody get away for good. Over the last stretch it is every car for itself.
     const gap = p.s - player.s;
-    const left = track.finishS - p.s;
+    const left = track.goal - p.s;
     let pace = r.pace + Math.sin(this.clock * 0.21 + r.wave) * 1.6;
     if (gap > r.lead && left > 280) {
       const easy = Math.max(27, this.playerPace * 0.9);
@@ -234,7 +238,7 @@ export class Rivals {
     if (r.time !== null) {
       // Home: roll out and stop clear of the line, each in a place of its own.
       r.want = r.home;
-      r.limit = Math.sqrt(Math.max(0, track.finishS + 62 + r.i * 9 - p.s) * 12);
+      r.limit = Math.sqrt(Math.max(0, track.goal + 62 + r.i * 9 - p.s) * 12);
     }
     // Whatever cannot be steered round is followed.
     for (const o of seen) {
@@ -251,7 +255,8 @@ export class Rivals {
     const p = r.phys;
     const { input } = r;
     const v = Math.max(p.speed, 5);
-    const t = track.P.at(Math.min(track.length - 1, p.s + 8 + v * 0.42), r.want - (p.vx * p.road.rx + p.vz * p.road.rz) * 0.12, r.to || (r.to = {}));
+    const ahead = Math.abs(p.road.k) > 0.05 ? 5 + v * 0.2 : 8 + v * 0.42; // in a hairpin the eyes are on the next few metres
+    const t = track.C.at(p.s + ahead, r.want - (p.vx * p.road.rx + p.vz * p.road.rz) * 0.12, r.to || (r.to = {}));
     const d = turn(Math.atan2(t.x - p.x, t.z - p.z) - p.heading);
     input.steer = clamp(-d * 3.4, -1, 1);
     input.gas = v < r.limit ? 1 : 0;
@@ -285,7 +290,7 @@ export class Rivals {
   hurt(r, x, z, impact) {
     const force = Math.min(1, Math.max(0, impact - 2.4) / 27);
     if (force <= 0) return 0;
-    r.hurt = Math.min(1, r.hurt + wear(force) * 0.7);
+    r.hurt = Math.min(1, r.hurt + wear(force) * 0.7 * this.frail);
     const { dent } = this.fleet.shells[r.i];
     if (force > dent.z) dent.set(x, z, force, 0.6 + force);
     else dent.z = Math.min(1, dent.z + force * 0.25);

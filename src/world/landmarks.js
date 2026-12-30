@@ -137,7 +137,7 @@ export function technopolis(kit, x, z, yaw) {
   }
 }
 
-/** Starting gantry with three lamp clusters. Returns a function that sets the light state 0..3. */
+/** Gantry over the line with three lamp clusters. Returns functions that set the light state 0..3 and the words on its banner. */
 export function startGantry(kit, s) {
   const { mat, track } = kit;
   const g = kit.anchor(s, 0);
@@ -158,15 +158,18 @@ export function startGantry(kit, s) {
   }
   kit.mesh(b.build(), mat.metal, { cast: true, parent: g });
 
-  const banner = textPanel(2048, 256, {
-    bg: '#f7b90a',
-    items: [
-      { text: 'কলকাতা', bengali: true, size: 150, x: 0.17, y: 0.54, color: '#14305e', max: 0.3 },
-      { text: 'KOLKATA RUSH', size: 168, x: 0.5, y: 0.54, color: '#14305e', max: 0.38 },
-      { text: 'ECO PARK', size: 130, x: 0.84, y: 0.54, color: '#14305e', max: 0.24 },
-    ],
-  });
-  const p = kit.mesh(new THREE.PlaneGeometry(X * 2 - 1, 2.1), kit.signMaterial(banner, { boost: 0.85 }), { parent: g });
+  const word = (bg, ink, items) => textPanel(2048, 256, { bg, items: items.map((t) => ({ y: 0.54, color: ink, ...t })) });
+  const banners = {
+    start: word('#f7b90a', '#14305e', [
+      { text: 'কলকাতা', bengali: true, size: 136, x: 0.15, max: 0.24 },
+      { text: 'KOLKATA RUSH', size: 168, x: 0.5, max: 0.38 },
+      { text: 'ECO PARK', size: 130, x: 0.84, max: 0.24 },
+    ]),
+    last: word('#14305e', '#f7b90a', [{ text: 'শেষ ল্যাপ', bengali: true, size: 150, x: 0.25, max: 0.4 }, { text: 'FINAL LAP', size: 176, x: 0.7, max: 0.5 }]),
+    finish: word('#f4f7fa', '#c3161c', [{ text: 'সমাপ্তি', bengali: true, size: 150, x: 0.27, max: 0.3 }, { text: 'FINISH', size: 190, x: 0.68, max: 0.4 }]),
+  };
+  const lit = kit.signMaterial(banners.start, { boost: 0.85 });
+  const p = kit.mesh(new THREE.PlaneGeometry(X * 2 - 1, 2.1), lit, { parent: g });
   p.position.set(0, 8.3, -0.55);
   p.rotation.y = Math.PI;
 
@@ -184,36 +187,8 @@ export function startGantry(kit, s) {
   // Painted start line and grid boxes.
   const line = kit.mesh(new THREE.PlaneGeometry(track.half * 2 - 1.4, 1.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: checker(28, 3), roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { parent: g });
   line.position.set(0, 0.1, 0);
-  return (n) => lamps.forEach((l, i) => l.m.color.copy(n === i + 1 ? l.on : l.off));
-}
-
-/** Glowing chequered arch over the finish line. */
-export function finishArch(kit, s) {
-  const { mat, track } = kit;
-  const g = kit.anchor(s, 0);
-  const R = track.half + 1.7;
-  const map = checker(4, 4);
-  map.repeat.set(5, 1);
-  const pts = [];
-  for (let i = 0; i <= 24; i++) {
-    const a = Math.PI * (i / 24);
-    pts.push(V(Math.sign(Math.cos(a)) * R * Math.pow(Math.abs(Math.cos(a)), 0.55), 11 * Math.pow(Math.sin(a), 0.7), 0));
-  }
-  const curve = new THREE.CatmullRomCurve3(pts);
-  const uvMap = map.clone();
-  uvMap.repeat.set(12, 1);
-  kit.mesh(new THREE.TubeGeometry(curve, 80, 0.75, 12), kit.signMaterial(uvMap, { boost: 1.05 }), { cast: true, receive: false, parent: g });
-  const glow = new GeoBuilder();
-  for (const z of [-0.8, 0.8]) glow.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(p.x * 0.965, p.y * 0.965, z))), 80, 0.1, 6), '#ffc21a');
-  kit.mesh(glow.build(), mat.glow, { receive: false, parent: g });
-  const label = textPanel(1024, 160, { bg: '#0d1b33', border: '#ffc21a', items: [{ text: 'FINISH', size: 104, x: 0.22, y: 0.55, max: 0.34 }, { text: 'NICCO PARK', size: 104, x: 0.69, y: 0.55, color: '#ffc21a', max: 0.5 }] });
-  const p = kit.mesh(new THREE.PlaneGeometry(11, 1.72), kit.signMaterial(label), { parent: g });
-  p.position.set(0, 8.6, -0.9);
-  p.rotation.y = Math.PI;
-  const bar = new GeoBuilder();
-  bar.box(13.4, 0.18, 0.5, '#c9d0d5', 0, 9.55, -0.5);
-  bar.box(14.8, 0.18, 0.5, '#c9d0d5', 0, 7.65, -0.5);
-  kit.mesh(bar.build(), mat.metal, { cast: true, parent: g });
-  const line = kit.mesh(new THREE.PlaneGeometry(track.half * 2 - 1.4, 3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: checker(28, 6), roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { parent: g });
-  line.position.y = 0.1;
+  return {
+    setStartLights: (n) => lamps.forEach((l, i) => l.m.color.copy(n === i + 1 ? l.on : l.off)),
+    setBanner: (name) => (lit.map = banners[name]),
+  };
 }

@@ -29,17 +29,19 @@ export class CarPhysics {
   constructor(track) {
     this.track = track;
     this.events = [];
-    this.holes = []; // potholes, sorted along the road
+    this.holes = []; // potholes, sorted along the lap
     this.road = {};
     this.assist = 0.5;
     this.grip = 1; // of the road: 1 dry, less when wet
     this.gust = 0; // sideways push of the wind, m/s^2
     this.tune = { power: 1, traction: 1, grip: 1, drag: 1 }; // how this car differs from TUNING
-    this.reset(track.startS);
+    this.thirst = 1; // how fast the tank empties: less in a longer race
+    this.reset(track.grid);
   }
 
+  /** s: metres along the circuit. It keeps counting from lap to lap. */
   reset(s, lat = 0) {
-    const p = this.track.P.at(s, lat);
+    const p = this.track.C.at(s, lat);
     Object.assign(this, {
       x: p.x, z: p.z, y: p.y, heading: p.heading, slope: 0,
       vx: 0, vz: 0, vf: 0, vl: 0, speed: 0, yaw: 0, steer: 0, slip: 0,
@@ -73,8 +75,8 @@ export class CarPhysics {
     // A bent wheel pulls to one side.
     this.steer = damp(this.steer, clamp(input.steer + this.pull * Math.min(1, v / 20), -1, 1), rate, dt);
 
-    // ---- a full tank lasts about two races; a hurt engine runs hot
-    this.fuel = Math.max(0, this.fuel - (0.0005 + this.throttle * 0.0022 + (this.nitroOn ? 0.0035 : 0)) * dt);
+    // ---- a full tank lasts about two races of any length; a hurt engine runs hot
+    this.fuel = Math.max(0, this.fuel - (0.0005 + this.throttle * 0.0022 + (this.nitroOn ? 0.0035 : 0)) * this.thirst * dt);
     this.heat = damp(this.heat, 0.42 + this.rpm * 0.12 + (1 - this.power) * 0.9, 0.12, dt);
 
     // ---- engine, gearbox, brakes
@@ -193,8 +195,9 @@ export class CarPhysics {
     this.roll += this.rollV * dt;
     this.pitch += this.pitchV * dt;
     // Potholes: a wheel drops in and comes out with a kick.
+    const here = MathUtils.euclideanModulo(this.s, this.track.lap);
     for (const h of this.holes) {
-      const d = h.s - this.s;
+      const d = h.s - here;
       if (d < -3) continue;
       if (d > 3) break;
       for (const [z, end] of [[1.36, 1], [-1.33, -1]]) {
@@ -220,7 +223,8 @@ export class CarPhysics {
   /** Follow the road surface and collide with the kerbside barriers. */
   #road(dt) {
     const T = TUNING;
-    const r = this.track.P.project(this.x, this.z, this.hint, this.road);
+    const { C } = this.track;
+    const r = C.project(this.x, this.z, this.hint, this.road, this.s);
     let rel = this.heading - r.heading;
     rel = Math.atan2(Math.sin(rel), Math.cos(rel));
     const reach = T.halfWidth * Math.abs(Math.cos(rel)) + T.halfLength * Math.abs(Math.sin(rel)) * 0.75;
@@ -256,12 +260,7 @@ export class CarPhysics {
     const over = clamp((Math.abs(r.lat) + reach - this.track.half - 0.15) / 0.35, 0, 1);
     if (over > 0.5 && this.kerb < 0.1) this.events.push({ type: 'kerb' });
     this.kerb = damp(this.kerb, over, 14, dt);
-    this.y = r.y + 0.08 * Math.max(0, 1 - Math.abs(r.lat) / this.track.half) + 0.13 * this.kerb;
-    // Hard stop at either end of the modelled road.
-    if (r.s < 6 || r.s > this.track.length - 12) {
-      this.vx *= 0.9;
-      this.vz *= 0.9;
-    }
+    this.y = r.y + C.camber(this.x, this.z, r.lat, r.turn) + 0.13 * this.kerb;
   }
 
   /** A barrier gave way on one side: 1 right, -1 left. */

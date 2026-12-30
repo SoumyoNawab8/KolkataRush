@@ -8,7 +8,7 @@ import { makeRng } from '../core/rng.js';
 
 const CHUNK = 260;
 
-/** Lays wear on both carriageways between two points. Returns the potholes a wheel can drop into: [{ s, lat, r }]. */
+/** Lays wear on both carriageways between two points. Returns the potholes a wheel can drop into, along the circuit: [{ s, lat, r }]. */
 export function roadWear(kit, from, to) {
   const { P, O, half } = kit.track;
   const rng = makeRng(4711);
@@ -77,7 +77,8 @@ export function roadWear(kit, from, to) {
         const [q, l, r] = [at(), lane() + rng.pick([-1, 1]) * rng.range(0.5, 1.3), rng.range(0.55, 1.05)];
         lay('alligator', path, q, l, r * 3, r * 4);
         lay('pothole', path, q, l, r * 1.6, r * rng.range(1.5, 2.1), rng() * 0.5);
-        if (path === P) holes.push({ s: q, lat: l, r: r * 0.62 });
+        const lap = kit.track.onto(path === P ? q : P.s[O.indexAt(q)] + q - O.s[O.indexAt(q)], path === P ? 1 : -1);
+        if (lap !== null) holes.push({ s: lap, lat: path === P ? l : -l, r: r * 0.62 });
       }
     }
     // Storm drains along both gutters.

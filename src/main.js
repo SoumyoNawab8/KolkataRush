@@ -31,9 +31,10 @@ import { UI, ordinal } from './ui/ui.js';
 
 const STEP = 1 / 120; // physics tick
 const STORE = 'kolkata-rush';
+const LEG = 8000; // metres of racing that fuel and bodywork are balanced for: over a longer race both are used up more slowly
 
 const store = {
-  data: { best: {}, settings: { time: 'day', weather: CHANGING, quality: 'auto', car: 'jhor', paints: {}, muted: false, camera: 0 } },
+  data: { best: {}, settings: { laps: 3, time: 'day', weather: CHANGING, quality: 'auto', car: 'jhor', paints: {}, muted: false, camera: 0 } },
   load() {
     try {
       const d = JSON.parse(localStorage.getItem(STORE));
@@ -42,6 +43,7 @@ const store = {
       if (d) this.data = { best: d.best || {}, settings: { ...this.data.settings, ...d.settings } };
     } catch { /* storage blocked: play on with defaults */ }
     const s = this.data.settings;
+    if (![1, 2, 3].includes(s.laps)) s.laps = 3;
     if (!TIMES[s.time]) s.time = 'day';
     if (s.weather !== CHANGING && !WEATHERS[s.weather]) s.weather = CHANGING;
     if (s.quality !== 'auto' && !QUALITY[s.quality]) s.quality = 'auto';
@@ -337,7 +339,7 @@ class Game {
     this.wind.x = v * 0.82;
     this.wind.z = v * 0.57;
     shared.uWind.value.set(this.wind.x, w.gust, this.wind.z);
-    this.shelter += (this.world.openSky(phys.s) - this.shelter) * Math.min(1, dt * 9);
+    this.shelter += (this.world.openSky(phys.road.ps) - this.shelter) * Math.min(1, dt * 9);
     shared.uWet.value = w.wet;
     shared.uRain.value = w.now.rain * this.shelter;
     const soaked = Math.max(0, w.wet - 0.35) / 0.65;
@@ -350,6 +352,12 @@ class Game {
     const { ui, settings } = this;
     const save = () => store.save();
     ui.setTrack(this.track);
+    ui.segment('optLaps', Array.from({ length: this.track.def.maxLaps }, (_, i) => [i + 1, i ? `${i + 1} laps` : '1 lap']), settings.laps, (v) => {
+      settings.laps = v;
+      this.setLaps();
+      this.tap();
+      save();
+    });
     ui.segment('optTime', [['day', 'Hazy day'], ['golden', 'Golden hour'], ['night', 'Night']], settings.time, (v) => {
       settings.time = v;
       if (v !== 'night' && settings.weather === 'aurora') this.pick('optWeather', (settings.weather = CHANGING));
@@ -479,10 +487,24 @@ class Game {
 
   // ------------------------------------------------------------ race flow
 
+  /** Best times are kept for each number of laps. */
+  get record() {
+    return `${this.track.def.id}:${this.track.laps}`;
+  }
+
+  setLaps() {
+    const { track, phys, rivals } = this;
+    track.setLaps(this.settings.laps);
+    const share = LEG / track.goal;
+    for (const p of [phys, ...rivals.phys]) p.thirst = share;
+    this.damage.frail = rivals.frail = share;
+    this.ui.race(track, store.data.best[this.record]);
+  }
+
   resetCar() {
-    this.phys.reset(this.track.startS, -1.75);
-    this.traffic.reset(this.track.startS);
-    this.rivals.reset(this.track.startS);
+    this.phys.reset(this.track.grid, -1.75);
+    this.traffic.reset(this.phys);
+    this.rivals.reset(this.track.grid);
     this.fx.clear();
     this.world.breakables.reset();
     this.lampLight.configure(this.q.street, this.view.camera);
@@ -510,7 +532,8 @@ class Game {
     this.input.release();
     this.resetCar();
     this.world.setStartLights(0);
-    this.ui.setBest(store.data.best[this.track.def.id]);
+    this.world.setBanner('start');
+    this.setLaps();
     this.ui.rushEdge.style.opacity = 0;
     this.ui.show('menu', this.touch);
   }
@@ -540,14 +563,14 @@ class Game {
       const k = (i % 9) / 9;
       const car = Object.create(phys);
       for (const [key, value] of Object.entries({ speed: 3 + i * 3.1, vf: 5, gear: 1 + (i % 6), rpm: 0.4 + k * 0.6, nitro: 1 - k, nitroOn: i % 9 > 5 })) Object.defineProperty(car, key, { value });
-      ui.update({ time: i * 12.34, car, progress: i / 27, driftRun: i > 12 ? i * 40 : 0, place: { at: 1 + (i % 4), note: `Rajbari GT ${i * 35} m ahead` }, rivals: this.rivals.list });
+      ui.update({ time: i * 12.34, car, progress: i / 27, lap: 1 + (i % 3), driftRun: i > 12 ? i * 40 : 0, place: { at: 1 + (i % 4), note: `Rajbari GT ${i * 35} m ahead` }, rivals: this.rivals.list });
       this.frame(1 / 60);
       await new Promise((r) => setTimeout(r, 34));
     }
     document.getElementById('shouts').textContent = '';
     ui.damage(this.damage);
     ui.resetRace();
-    ui.update({ time: 0, car: phys, progress: 0, driftRun: 0, place: { at: 3, note: '' }, rivals: this.rivals.list }); // or the next race would open with these numbers
+    ui.update({ time: 0, car: phys, progress: 0, lap: 1, driftRun: 0, place: { at: 3, note: '' }, rivals: this.rivals.list }); // or the next race would open with these numbers
     this.toMenu();
     ui.loading.style.opacity = '';
     this.view.frames.length = this.view.costs.length = 0;
@@ -565,16 +588,26 @@ class Game {
     this.time = 0;
     this.countdown = 3.6;
     this.lightState = 0;
+    this.setLaps();
+    // Everything the player has to pass, in order: the checkpoints of every lap, and the line between two laps.
+    const { track } = this;
+    this.course = Array.from({ length: track.laps }, (_, lap) => [
+      ...track.checkpoints.map((c, pin) => ({ name: c.name, pin, s: c.s + lap * track.lap })),
+      ...(lap < track.laps - 1 ? [{ name: `Lap ${lap + 1}`, lap: lap + 1, s: (lap + 1) * track.lap }] : []),
+    ]).flat();
     this.nextCp = 0;
+    this.lapTimes = [];
+    this.lapStart = 0;
+    this.bannered = false;
     this.placing = { at: 0, held: 0, told: 0, note: '' };
     this.splits = [];
-    this.best = store.data.best[this.track.def.id] || null;
+    this.best = store.data.best[this.record] || null;
     this.wrongWay = 0;
     this.world.setStartLights(0);
+    this.world.setBanner('start');
     this.lampsByHand = null;
     this.weather.begin();
     this.ui.resetRace();
-    this.ui.setBest(this.best);
     this.ui.show('race', this.touch);
   }
 
@@ -594,12 +627,12 @@ class Game {
 
   finish(overshoot) {
     const { phys } = this;
-    const id = this.track.def.id;
     const time = this.time - overshoot;
+    this.lapTimes.push(time - this.lapStart);
     const previous = this.best?.time;
     const isBest = !previous || time < previous;
     if (isBest) {
-      store.data.best[id] = { time, splits: this.splits.map((s) => s.time) };
+      store.data.best[this.record] = { time, splits: this.splits.map((s) => s.time), laps: this.lapTimes };
       store.save();
     }
     this.state = 'finished';
@@ -613,13 +646,14 @@ class Game {
     this.ui.results({
       time, previous, isBest,
       best: isBest ? time : previous,
-      splits: this.splits,
+      // One lap is told by its checkpoints, more of them by the laps.
+      splits: this.lapTimes.length === 1 ? this.splits : this.lapTimes.map((t, i) => ({ name: `Lap ${i + 1}`, time: t, delta: this.best?.laps?.[i] == null ? null : t - this.best.laps[i] })),
       topSpeed: this.phys.topSpeed,
       drift: this.phys.driftScore,
       damage: this.damage.total,
       broken: this.world.breakables.count,
       bill: this.world.breakables.bill + Math.round(this.damage.total * 340) * 1000,
-      finishName: this.track.landmarks.at(-1).name,
+      finishName: this.track.landmarks[0].name,
       order: this.rivals.order(phys, time),
     });
     this.ui.show('finish', this.touch);
@@ -711,10 +745,11 @@ class Game {
   gameOver() {
     const { track, phys } = this;
     this.over = true;
-    const done = Math.max(0, phys.s - track.startS);
-    const near = track.landmarks.reduce((a, b) => (Math.abs(b.s - phys.s) < Math.abs(a.s - phys.s) ? b : a));
+    const done = Math.max(0, phys.s);
+    const { ps } = phys.road;
+    const near = track.landmarks.reduce((a, b) => (Math.abs(b.s - ps) < Math.abs(a.s - ps) ? b : a));
     this.ui.gameOver({
-      done, left: Math.max(0, track.finishS - phys.s), near: near.name, goal: track.landmarks.at(-1).name, time: this.time, place: this.lostAt,
+      done, left: Math.max(0, track.goal - phys.s), near: near.name, lap: track.laps > 1 ? track.lapOf(phys.s) : 0, time: this.time, place: this.lostAt,
       topSpeed: phys.topSpeed, broken: this.world.breakables.count, bill: this.world.breakables.bill + 34000000, joke: PHRASES[JOKES.hurt + Math.floor(Math.random() * (JOKES.losing - JOKES.hurt))],
     });
     this.ui.show('over', this.touch);
@@ -760,27 +795,31 @@ class Game {
     this.rivals.update(dt, phys, this.traffic.cars);
     if (this.state === 'race') for (const h of this.world.breakables.touch(phys)) this.smash(h);
     for (const p of this.rivals.phys) {
-      if (Math.abs(p.s - phys.s) > 160) continue;
+      const away = Math.abs(this.track.gap(p.s, phys.s));
+      if (away > 160) continue;
       for (const h of this.world.breakables.touch(p)) {
         p.vx *= 1 - h.slow;
         p.vz *= 1 - h.slow;
         this.lampLight.changed(h.x, h.z);
-        if (Math.abs(p.s - phys.s) < 45) this.sound.smash(h.sound, p.speed * 0.5);
+        if (away < 45) this.sound.smash(h.sound, p.speed * 0.5);
       }
     }
 
     if (this.state === 'race') {
-      const cp = this.track.checkpoints[this.nextCp];
+      const cp = this.course[this.nextCp];
       if (cp && phys.s >= cp.s) {
         const t = this.time;
         const ref = this.best?.splits?.[this.nextCp];
         const delta = ref == null ? null : t - ref;
         this.splits.push({ name: cp.name, time: t, delta });
-        this.ui.checkpoint(this.nextCp, cp.name, t, delta);
+        if (cp.lap) this.lapped(cp.lap, delta);
+        else this.ui.checkpoint(cp.pin, cp.name, t, delta);
         this.sound.checkpoint();
         this.nextCp++;
       }
-      if (phys.s >= this.track.finishS) this.finish((phys.s - this.track.finishS) / Math.max(phys.speed, 1));
+      if (!this.bannered && phys.s % this.track.lap > 250) this.banner();
+      const over = phys.s - this.track.goal;
+      if (over >= 0) this.finish(over / Math.max(phys.speed, 1));
 
       const rel = Math.cos(phys.heading - phys.road.heading);
       this.wrongWay = rel < -0.3 && phys.vf > 2 ? this.wrongWay + dt : 0;
@@ -789,6 +828,25 @@ class Game {
         this.wrongWay = 0.4;
       }
     }
+  }
+
+  /** The player has crossed the line with more laps to go. n: laps done. */
+  lapped(n, delta) {
+    const { laps } = this.track;
+    const t = this.time - this.lapStart;
+    this.lapStart = this.time;
+    this.lapTimes.push(t);
+    this.ui.lap(n, t, delta);
+    this.ui.notify(n === laps - 1 ? 'Final lap' : `Lap ${n + 1} of ${laps}`, 2200);
+    this.bannered = false;
+  }
+
+  /** What the gantry will say when the player comes round to it again. It changes once they are out of sight. */
+  banner() {
+    const { laps } = this.track;
+    const lap = this.track.lapOf(this.phys.s);
+    this.bannered = true;
+    this.world.setBanner(lap === laps ? 'finish' : lap === laps - 1 ? 'last' : 'start');
   }
 
   /** Who is where, and who is next up the road or right behind. */
@@ -807,7 +865,7 @@ class Game {
       g.wait = 0.25;
       const next = order[at - 2] || order[1];
       const m = Math.abs(next.s - this.phys.s);
-      g.note = this.time <= 0 || next.out ? '' : `${next.name} ${m < 10 ? Math.round(m) : Math.round(m / 5) * 5} m ${at > 1 ? 'ahead' : 'behind'}`;
+      g.note = this.time <= 0 || next.out ? '' : `${next.name} ${m < 10 ? `${Math.round(m)} m` : m < 1000 ? `${Math.round(m / 5) * 5} m` : `${(m / 1000).toFixed(1)} km`} ${at > 1 ? 'ahead' : 'behind'}`;
     }
     return g;
   }
@@ -962,8 +1020,8 @@ class Game {
         fx.fume(phys.x - Math.sin(phys.heading) * 1.4, phys.y + 1, phys.z - Math.cos(phys.heading) * 1.4, phys.vx, phys.vz, damage.smoke);
       }
       for (const c of traffic.cars) {
-        if (c.oncoming || c.wreck < 0.4 || Math.random() > c.wreck * 0.5) continue;
-        const p = track.P.at(c.s + (c.dent[1] > 0 ? c.type.length * 0.4 : -c.type.length * 0.3), c.lat);
+        if (c.wreck < 0.4 || Math.random() > c.wreck * 0.5) continue;
+        const p = track.C.at(c.s + (c.dent[1] > 0 ? c.type.length * 0.4 : -c.type.length * 0.3), c.lat);
         fx.fume(p.x, p.y + 0.9, p.z, 0, 0, c.wreck * 0.7);
       }
     }
@@ -1104,9 +1162,10 @@ class Game {
     else if (this.state === 'race') this.cam.drive(pose, phys, dt, this.clock, this.car.body);
     this.seat(shown);
 
-    this.world.update(this.clock, phys.s, this.view.camera, Object.assign(this.star, { x: pose.x, y: pose.y, z: pose.z, s: phys.s }));
+    const { ps } = phys.road;
+    this.world.update(this.clock, ps, this.view.camera, Object.assign(this.star, { x: pose.x, y: pose.y, z: pose.z, s: ps }));
     this.air.follow(pose.x, pose.y, pose.z, pose.heading);
-    this.lampLight.update(phys.s, this.weather.now.lamps);
+    this.lampLight.update(phys.road, this.weather.now.lamps);
     this.lampLight.boxes([Object.assign(this.own, { x: pose.x, z: pose.z, heading: pose.heading }), ...this.neighbours(pose, 3)]);
     this.fx.setViewport(this.view.drawHeight, this.view.camera.fov);
     shared.uTime.value = this.clock % 3600;
@@ -1121,7 +1180,7 @@ class Game {
       const v = Math.min(1, phys.speed / 76);
       const target = (Math.max(0, v - 0.45) * 0.9 + (phys.nitroOn ? 0.6 : 0)) * (this.inside ? 0.35 : 1);
       this.view.speed += (target - this.view.speed) * Math.min(1, dt * 5);
-      this.ui.update({ time: this.time, car: phys, progress: this.track.progress(phys.s), driftRun: phys.driftRun, place: this.rank(dt), rivals: this.rivals.list });
+      this.ui.update({ time: this.time, car: phys, progress: this.track.progress(phys.s), lap: this.track.lapOf(phys.s), driftRun: phys.driftRun, place: this.rank(dt), rivals: this.rivals.list });
     } else this.view.speed = 0;
     // Where the cars round about have moved since the last picture, for the motion blur.
     const movers = this.neighbours(pose, 6);
@@ -1132,7 +1191,7 @@ class Game {
     this.view.frame++;
     this.view.render({
       dt, movers, sun: this.air.sun, pose, beam: beam * (this.inside ? 0.5 : 1), // less glare for eyes right behind the lamps
-      lamps: this.weather.now.halo > 0.05 ? this.world.lampsNear(phys.s, MAX_LAMPS) : [],
+      lamps: this.weather.now.halo > 0.05 ? this.world.lampsNear(phys.road, MAX_LAMPS) : [],
     });
   }
 }

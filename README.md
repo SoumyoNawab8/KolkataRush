@@ -1,8 +1,9 @@
 # Kolkata Rush
 
-A 3D street racer for the browser. Map 1 follows the real road for 8 km: from Eco Park Gate 1 down
+A 3D street racer for the browser. Map 1 is a circuit of 15.9 km on real roads: from Eco Park Gate 1 down
 Biswa Bangla Sarani, under Biswa Bangla Gate, past Nazrul Tirtha and over the bridge into Sector V, by Technopolis, over
-the Nabadiganta flyover and along the Nalban lake to the gate of Nicco Park.
+the Nabadiganta flyover and along the Nalban lake to the gate of Nicco Park. There it makes a U-turn through the median and
+comes back on the other carriageway to Gate 1, where a second U-turn closes the lap. A race is one, two or three laps.
 
 The road line, carriageways, side roads, water, metro viaduct and building footprints come from OpenStreetMap.
 Models and the sky are built by Blender scripts in `tools/blender`; textures are painted in code. All of it is
@@ -63,7 +64,17 @@ D-pad indicators, Menu pause. PlayStation pads use the buttons in the same place
 and pads that can rumble do so on hits and potholes.
 
 Nitro refills slowly by itself, faster while drifting, and by a chunk for each near miss.
-The best time and splits are kept in the browser's `localStorage`.
+The best time and splits are kept in the browser's `localStorage`, separately for one, two and three laps.
+
+## Laps
+
+Choose one, two or three laps under *Race* in the menu; three (47.8 km) is the default and the most. The start gantry is also the finish line, and
+its banner announces the final lap and the finish. The HUD shows the lap you are on, and its route bar covers one lap.
+Fuel and damage are balanced for 8 km of racing and wear more slowly the longer the race is (`LEG` in `src/main.js`).
+
+Both U-turns are closed off with police barricades, and the traffic takes them too. The one at Nicco Park uses the opening in the
+median that is there; the opening near Gate 1 is shut with barricades in Street View, and the game opens it for the race.
+`turns` in `src/tracks/ecopark-niccopark.js` says where they are; `Loop` in `src/core/track.js` joins the two carriageways into one lap.
 
 ## Cars and rivals
 
@@ -83,7 +94,7 @@ green and yellow auto with its driver, private hatchbacks in many colours, and m
 
 ## Damage
 
-Every crash wears the car down; scrapes hardly count, about ten full-speed crashes are the end of it. From 80 per cent the
+Every crash wears the car down; scrapes hardly count, about 20 full-speed crashes are the end of it in a race of one lap, 60 in one of three. From 80 per cent the
 engine burns. At 100 per cent the car blows up and the race is over: the sheet says how far you got and what it costs.
 The rivals can be wrecked in the same way. How fast it goes is one line, `wear` in `src/vehicle/damage.js`.
 
@@ -95,7 +106,7 @@ With *Changing*, the order is shuffled for every race and the opening is always 
 
 ## Crowds and road
 
-About 1,100 people stand at the start, the checkpoints, Biswa Bangla Gate, the finish, the tea stalls and in small groups between
+About 2,100 people stand at the start, the checkpoints, Biswa Bangla Gate, both U-turns, the tea stalls and in small groups between
 (`src/world/crowd.js`). They clap, wave, jump, film and hold placards as the car comes near, and what they call in Bengali
 appears over their heads. The clapping is made in code; the voices are recordings, packed into `src/core/cheer.data.js`:
 13 Bengali voices from [Sarvam AI](https://www.sarvam.ai) (Bulbul), each saying all 12 cheers.
@@ -160,7 +171,7 @@ The table shows each tier with nothing given up.
 | Medium | 1.25 | 1024, soft | Quarter size, 200 m | Live, 128 px | Fewer samples | 70% |
 | Low | 1 | Contact shadow only | No | Sky and a painted skyline | No (tone mapping only) | 42% |
 
-These figures were taken before the map went on from Technopolis to Nicco Park and before the traffic was remodelled.
+These figures were taken before the map went on from Technopolis to Nicco Park and back, and before the traffic was remodelled.
 Full laps driven by the autopilot on a laptop with Intel Iris Xe graphics in a 958 x 842 window, where *Auto* picks High.
 High and Ultra had given up all four steps of extras here:
 

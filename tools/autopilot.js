@@ -10,12 +10,11 @@ export function attach(game, { aggression = 1, drift = false } = {}) {
     for (const l of [-5.25, -1.75, 1.75, 5.25]) {
       let room = 160;
       for (const c of game.traffic.cars) {
-        if (c.oncoming) continue;
-        const ds = c.s - p.s;
+        const ds = track.gap(p.s, c.s);
         if (ds > -5 && ds < 160 && Math.abs(c.lat - l) < 2.4) room = Math.min(room, ds);
       }
       for (const r of game.rivals?.phys || []) {
-        const ds = r.s - p.s;
+        const ds = track.gap(p.s, r.s);
         if (ds > -5 && ds < 60 && Math.abs(r.lat - l) < 2.3) room = Math.min(room, Math.max(0, ds) + Math.max(0, r.speed - v + 4) * 12);
       }
       const score = room - Math.abs(l - p.lat) * 5 - Math.abs(l) * 1.5;
@@ -24,26 +23,30 @@ export function attach(game, { aggression = 1, drift = false } = {}) {
         lane = l;
       }
     }
-    const t = track.P.at(Math.min(track.length - 1, p.s + 9 + v * 0.42), lane);
+    const tight = Math.abs(p.road.k) > 0.05 || Math.abs(track.C.at(p.s + 9 + v * 0.42).k) > 0.05;
+    if (tight) lane = -1.75;
+    const t = track.C.at(p.s + (Math.abs(p.road.k) > 0.05 ? 5 + v * 0.2 : 9 + v * 0.42), lane);
     let d = Math.atan2(t.x - p.x, t.z - p.z) - p.heading;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     let vmax = 90;
     for (let a = 0; a < v * 1.8; a += 8) {
-      const k = Math.abs(track.P.at(Math.min(track.length - 1, p.s + a)).k);
+      const k = Math.abs(track.C.at(p.s + a).k);
       vmax = Math.min(vmax, Math.sqrt((17 * aggression) / Math.max(k, 1e-4) + a * 18));
     }
     return {
       steer: Math.max(-1, Math.min(1, -d * 3.4)),
       gas: v < vmax ? 1 : 0,
       brake: v > vmax + 2 ? 1 : 0,
-      handbrake: drift && Math.abs(track.P.at(p.s + 15).k) > 0.0065 ? 1 : 0,
+      handbrake: drift && Math.abs(track.C.at(p.s + 15).k) > 0.0065 ? 1 : 0,
       nitro: v < vmax - 6 && p.nitro > 0.15 && Math.abs(d) < 0.08 ? 1 : 0,
     };
   };
+  /** Place on the circuit for an arc length of the map survey: dir 1 on the way out, -1 on the way home. */
+  game.at = (ref, dir = 1) => track.onto(track.sOf(ref), dir);
   /** Advances the simulation without drawing until arc length s (or the finish). */
   game.skipTo = (s) => {
     let n = 0;
-    while (game.phys.s < s && game.state === 'race' && n++ < 120 * 240) {
+    while (game.phys.s < s && game.state === 'race' && n++ < 120 * 1500) {
       game.step(1 / 120);
       game.phys.events.length = 0;
     }
@@ -86,7 +89,9 @@ export function attach(game, { aggression = 1, drift = false } = {}) {
     game.countdown = -2;
     if (weather) game.weather.choose(game.settings.time, weather);
     game.phys.reset(s, lat);
-    game.traffic.reset(s);
+    game.traffic.reset(game.phys);
+    game.nextCp = game.course.findIndex((c) => c.s > s);
+    game.lapStart = 0;
     if (rivals) game.rivals.reset(s);
     game.phys.vx = Math.sin(game.phys.heading) * speed;
     game.phys.vz = Math.cos(game.phys.heading) * speed;
@@ -139,21 +144,20 @@ export function attach(game, { aggression = 1, drift = false } = {}) {
     const f = (x) => +(x / n).toFixed(2);
     return { cpu: f(cpu), gpu: f(gpu), ...Object.fromEntries(Object.entries(sums).map(([k, e]) => [k, `cpu ${f(e.cpu)} gpu ${f(e.gpu)} calls ${f(e.calls)}`])) };
   };
-  /** Free camera: pos is [lat, up] at s, look is [ahead, lat, up]. */
+  /** Free camera: pos is [lat, up] at s, look is [ahead, lat, up]; s is metres along the circuit. */
   game.shot = (s, pos, look, { fov = 74, ...o } = {}) => {
     game.place(s, o);
     const c = game.view.camera;
     c.fov = fov;
     c.updateProjectionMatrix();
-    const a = track.P.at(s, pos[0]);
-    const b = track.P.at(Math.min(track.length - 1, s + look[0]), look[1]);
+    const a = track.C.at(s, pos[0]);
+    const b = track.C.at(s + look[0], look[1]);
     c.position.set(a.x, a.y + pos[1], a.z);
     c.lookAt(b.x, a.y + look[2], b.z);
     game.view.speed = 0;
     c.updateMatrixWorld();
-    game.world.kit.forest.update(c, s);
     game.world.kit.crowd.last.set(1e9, 0, 0);
-    game.world.kit.crowd.update(c, game.star);
+    game.world.update(game.clock, a.ps, c, game.star);
     for (let i = 0; i < 3; i++) game.view.render();
     return s;
   };

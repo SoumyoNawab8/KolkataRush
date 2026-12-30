@@ -14,7 +14,7 @@ const formatDelta = (d) => `${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}`;
 
 export class UI {
   constructor() {
-    for (const id of ['hud', 'pad', 'menu', 'pause', 'finish', 'over', 'rotate', 'loading', 'time', 'place', 'speed', 'gear', 'tach', 'nitro', 'percent', 'routeFill', 'split', 'drift', 'toast', 'count', 'rushEdge', 'btnMute']) this[id] = $(id);
+    for (const id of ['hud', 'pad', 'menu', 'pause', 'finish', 'over', 'rotate', 'loading', 'time', 'place', 'speed', 'gear', 'tach', 'nitro', 'lapNo', 'routeFill', 'split', 'drift', 'toast', 'count', 'rushEdge', 'btnMute']) this[id] = $(id);
     this.timers = {};
     this.shown = {};
   }
@@ -28,7 +28,6 @@ export class UI {
     const { def } = track;
     $('mapName').textContent = def.name;
     $('mapVia').textContent = def.via;
-    $('mapKm').textContent = `${((track.finishS - track.startS) / 1000).toFixed(1)} km`;
     document.querySelector('.map-no').textContent = `Map ${def.number}`;
     this.preview = new RouteMap($('mapPreview'), track, { line: '#f4f7fa', width: 15, labels: SIGN_FONT, pad: 44 });
     this.mini = new RouteMap($('minimap'), track, { line: '#f4f7fa', casing: 'rgba(12,22,46,.75)', width: 11, pad: 30 });
@@ -39,6 +38,14 @@ export class UI {
       $('routePins').append(i);
       return i;
     });
+  }
+
+  /** The race that was chosen: how many laps, and the best time over as many. */
+  race({ laps, goal }, best) {
+    $('mapKm').textContent = `${(goal / 1000).toFixed(1)} km`;
+    $('mapBest').textContent = best ? formatTime(best.time) : 'Not set';
+    $('bestLine').textContent = best ? `Best ${formatTime(best.time)}` : '';
+    $('lapOf').textContent = `/${laps}`;
   }
 
   /** Colours the little car by what has happened to each side of it. */
@@ -131,11 +138,6 @@ export class UI {
     }
   }
 
-  setBest(best) {
-    $('mapBest').textContent = best ? formatTime(best.time) : 'Not set';
-    $('bestLine').textContent = best ? `Best ${formatTime(best.time)}` : '';
-  }
-
   /** screen: 'menu' | 'race' | 'pause' | 'finish' | 'wreck' (nothing but the picture) | 'over' */
   show(screen, touch) {
     this.menu.hidden = screen !== 'menu';
@@ -219,7 +221,7 @@ export class UI {
   }
 
   /** place: { at, of, note } in the race. rivals: for the map. */
-  update({ time, car, progress, driftRun, place, rivals }) {
+  update({ time, car, progress, lap, driftRun, place, rivals }) {
     this.#set('time', formatTime(time), (v) => (this.time.textContent = v));
     this.#set('speed', Math.round(Math.abs(car.speed) * 3.6), (v) => (this.speed.textContent = v));
     this.#set('gear', car.vf < -0.5 ? 'R' : car.gear, (v) => (this.gear.textContent = v));
@@ -231,7 +233,7 @@ export class UI {
       this.rushEdge.style.transition = 'opacity .25s';
       this.rushEdge.style.opacity = v;
     });
-    this.#set('pct', Math.floor(progress * 100), (v) => (this.percent.textContent = `${v}%`));
+    this.#set('lap', lap, (v) => (this.lapNo.textContent = v));
     this.#set('fill', Math.round((1 - progress) * 1000) / 10, (v) => (this.routeFill.style.clipPath = `inset(0 ${v}% 0 0 round 5px)`));
     if (place) {
       this.#set('place', place.at, (v) => (this.place.firstElementChild.textContent = v));
@@ -291,6 +293,12 @@ export class UI {
     this.#flash('split', 4200);
   }
 
+  /** The line was crossed with more laps to go: the route bar starts afresh. */
+  lap(n, time, delta) {
+    this.checkpoint(-1, `Lap ${n}`, time, delta);
+    for (const p of this.pins) p.classList.remove('done');
+  }
+
   countdown(text) {
     for (const b of this.count.children) b.classList.toggle('pop', b.textContent === text);
   }
@@ -300,17 +308,17 @@ export class UI {
     const first = order[0].time;
     const won = order[0].player;
     const at = order.findIndex((e) => e.player) + 1;
-    $('finishTitle').textContent = won ? `You won the race to ${this.goal}` : `You came ${ordinal(at)} at ${this.goal}`;
+    $('finishTitle').textContent = won ? `You won at ${this.goal}` : `You came ${ordinal(at)} at ${this.goal}`;
     $('finalOrder').innerHTML = order
       .map((e, i) => `<tr class="${e.player ? 'you' : ''}"><td class="num">${i + 1}</td><td><i style="background:${e.dot || 'var(--brake)'}"></i>${e.name}</td><td>${e.time == null ? (e.out ? 'Wrecked' : 'On the road') : i ? `+${(e.time - first).toFixed(2)}` : formatTime(e.time)}</td></tr>`)
       .join('');
   }
 
   /** The car blew up before the finish. */
-  gameOver({ done, left, near, goal, time, place, topSpeed, broken, bill, joke }) {
+  gameOver({ done, left, near, lap, time, place, topSpeed, broken, bill, joke }) {
     const km = (m) => `${(m / 1000).toFixed(1)} km`;
     $('overDone').textContent = km(done);
-    $('overNote').textContent = `Your car blew up near ${near}, ${km(left)} short of ${goal}.`;
+    $('overNote').textContent = `Your car blew up near ${near}${lap ? ` on lap ${lap}` : ''}, ${km(left)} short of the finish.`;
     $('overJoke').textContent = `“${joke}”`;
     $('overTime').textContent = formatTime(time);
     $('overPlace').textContent = ordinal(place) || '';

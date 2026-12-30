@@ -6,8 +6,7 @@ export class RouteMap {
     this.g = canvas.getContext('2d', { willReadFrequently: true });
     this.track = track;
     const { P } = track;
-    const i0 = P.indexAt(track.startS);
-    const i1 = P.indexAt(track.finishS);
+    const [i1, i0] = track.turns.map((t) => t.i);
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = i0; i <= i1; i++) {
       x0 = Math.min(x0, P.x[i]);
