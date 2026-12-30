@@ -86,7 +86,9 @@ export default {
     const yellow = (s) => [[2600, 2640], [2925, 2960], [4040, 4100], [4500, 4560], [4600, 4660], [4860, 4900]].some(([a, b]) => s > at(a) && s < at(b));
 
     kit.ground();
-    kit.road({ openings: { L: list(map.opens.L), R: list(map.opens.R) }, medianFence: (s) => s > gate && (s < at(6530) || s > at(7742)), medianRail: (s) => s < at(5340), farRail: (s) => (s > at(2990) && s < at(3440)) || (s > at(3570) && s < at(5030)), bridge: (s) => s > at(1816) && s < at(1888), yellow, cream: (s) => s > at(2790) && s < at(3080), nearRail: (s) => s < at(6120) });
+    kit.road({ openings: { L: list(map.opens.L), R: list(map.opens.R) }, medianFence: (s) => s > gate && (s < at(6530) || s > at(7742)), medianRail: (s) => s < at(5340), farRail: (s) => (s > at(2990) && s < at(3440)) || (s > at(3570) && s < at(5030)), bridge: (s) => s > at(1816) && s < at(1888), yellow, cream: (s) => s > at(2790) && s < at(3080), nearRail: (s) => s < at(6120),
+      planted: (s) => (s > at(7690) && s < at(8196)) || s > at(8536), // hedge and palms right up to the kerb
+    });
     kit.streets(map.roads);
     kit.water(map.water, map.canals);
 
@@ -201,7 +203,7 @@ export default {
     row('planter', 2152, 2200, 3.1, -half + 0.35, Math.PI / 2);
     row('hoarding', 5592, 5700, 2.7, half - 0.55, Math.PI / 2);
     row('cone', 5560, 5592, 4, half - 0.4);
-    for (let s = at(5835) + 6; s < at(6322); s += 2.7) kit.loose('hoarding', s, half - 0.55, { yaw: Math.PI / 2 });
+    for (let s = at(5835) + 6; s < at(6100); s += 2.7) kit.loose('hoarding', s, half - 0.55, { yaw: Math.PI / 2 });
     row('cone', 1405, 1440, 5, -half + 0.6);
     row('drum', 5005, 5030, 4.5, half - 0.6);
     row('hoarding', 5008, 5026, 2.7, -half + 0.45, Math.PI / 2);
@@ -251,7 +253,7 @@ export default {
     for (const t of kit.stalls) crowd.atStall(t);
 
     // Lamps and planting, following what lines each stretch.
-    kit.lamps(18, L - 30);
+    kit.lamps(18, L - 30, { single: (s) => s > at(6000) && s < at(8480), grey: (s) => s >= at(8480) });
     // Weighted by repetition.
     const shade = ['rain_tree', 'neem', 'kadam', 'rain_tree2', 'chhatim', 'neem', 'rain_tree', 'gulmohar'];
     const palms = ['royal_palm', 'royal_palm', 'date_palm'];

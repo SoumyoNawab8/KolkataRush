@@ -513,14 +513,76 @@ function adGantry(kit, s, boards) {
 
 const sheet = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.25 });
 
+/** Plain pale wall that closes IT Centre towards the oncoming traffic, with the name of the station above the road. */
+function stationFront(kit, line, m) {
+  const { P } = kit.track;
+  const ends = [-1, 1].map((e) => ({ e, p: line.at(m + e * 70.7) }));
+  for (const q of ends) q.s = P.project(q.p.x, q.p.z).s;
+  const { e, p, s } = ends[0].s < ends[1].s ? ends[0] : ends[1];
+  const at = M().makeRotationY(p.heading + (e < 0 ? Math.PI : 0)).setPosition(p.x, p.y, p.z);
+  const b = new GeoBuilder();
+  b.box(19.6, 6.4, 0.5, '#d3d3cf', 0, -4.1, 0);
+  for (const x of [-7.3, 7.3]) b.box(5, 5.2, 0.5, '#c6c7c4', x, 1.7, 0);
+  for (const x of [-9.8, 9.8]) b.box(0.7, 11.8, 1.1, '#dcdcd8', x, -1.4, 0);
+  for (const y of [-5.9, -2.3, -0.95]) b.box(19.6, 0.07, 0.54, '#a9aaa7', 0, y, 0);
+  for (const x of [-4.9, 0, 4.9]) b.box(0.07, 6.4, 0.54, '#a9aaa7', x, -4.1, 0);
+  kit.chunk(b.build().applyMatrix4(at), kit.mat.trim, s - 420, s + 160, { cast: true });
+  const board = textPanel(1024, 150, { bg: '#d9d9d5', items: [{ text: 'আইটি সেন্টার', bengali: true, size: 88, x: 0.27, max: 0.44, color: '#3a2f33' }, { text: 'IT CENTRE', size: 84, x: 0.76, y: 0.54, max: 0.4, color: '#3a2f33' }] });
+  kit.chunk(new THREE.PlaneGeometry(13, 1.9).translate(0, -4.1, 0.3).applyMatrix4(at), kit.signMaterial(board, { boost: 0.7 }), s - 420, s + 160, { receive: false });
+}
+
+/** White fins of rising height on a dark plinth, set up on the verge before the station. */
+function finSculpture(kit, s) {
+  const g = facing(kit, s, 'left', 6);
+  const b = g.on('trim');
+  b.box(7.4, 0.9, 1.7, '#26282b', 0, 0.45, 0);
+  b.box(7, 0.35, 1.3, '#17191b', 0, 1.05, 0);
+  for (let i = 0; i < 10; i++) b.box(0.34, 5.2 - i * 0.13, 0.9, i % 2 ? '#e9e9ee' : '#f4f3f2', 3 - i * 0.66, 3.8 - i * 0.065, 0);
+  for (let i = 0; i < 9; i++) b.box(0.06, 4.6 - i * 0.13, 0.5, '#9d8f9c', 2.67 - i * 0.66, 3.5 - i * 0.065, 0);
+  g.block(0, 0, 4.4);
+  g.done();
+}
+
+/** Mural of a sun, a face and turning wheels on the end wall of a station. */
+const sunMural = () => painted(512, 512, (g, w, h) => {
+  g.fillStyle = '#e7dcc4';
+  g.fillRect(0, 0, w, h);
+  const tones = ['#d9772b', '#23457c', '#e3ab3a', '#a63a2a', '#4d8f97', '#f1e6cf'];
+  for (let k = 0; k < 9; k++) {
+    g.beginPath();
+    g.moveTo(k * 70 - 60, h);
+    g.bezierCurveTo(k * 60 - 90, 330, k * 80 + 40, 260, k * 66 - 40, 0);
+    g.lineWidth = 34 - k * 2;
+    g.strokeStyle = tones[k % 5];
+    g.stroke();
+  }
+  for (const [x, y, r] of [[330, 150, 118], [150, 350, 92], [400, 410, 74], [90, 110, 58]]) {
+    for (let q = 0; q < 6; q++) {
+      g.beginPath();
+      g.arc(x, y, r * (1 - q / 6.5), 0, 7);
+      g.fillStyle = tones[(q + (r % 5)) % 6];
+      g.fill();
+    }
+    g.lineWidth = 5;
+    g.strokeStyle = '#2b2430';
+    for (let a = 0; a < 16; a++) {
+      g.beginPath();
+      g.moveTo(x + Math.cos(a * 0.3927) * r * 0.55, y + Math.sin(a * 0.3927) * r * 0.55);
+      g.lineTo(x + Math.cos(a * 0.3927) * r * 0.95, y + Math.sin(a * 0.3927) * r * 0.95);
+      g.stroke();
+    }
+  }
+});
+
 /** Both metro lines beyond Technopolis and their three stations. Returns the two decks. */
 export function saltLakeMetro(kit, { metro, stations, line2, stations2 }) {
   // The new survey repeats a little of the finished track; it starts where the bare piers end.
   const on = metro.findIndex((p) => p[0] < -3530);
   let skipped = 0;
   for (let i = 1; i <= on; i++) skipped += Math.hypot(metro[i][0] - metro[i - 1][0], metro[i][1] - metro[i - 1][1]);
-  const orange = kit.viaduct(metro.slice(on), { stations: stations.map((q) => ({ ...q, m: q.m - skipped })), face: sheet('#a5abad') });
-  const green = kit.viaduct(line2, { stations: stations2, face: sheet('#3c76b4') });
+  const orange = kit.viaduct(metro.slice(on), { stations: stations.map((q) => ({ ...q, m: q.m - skipped })), face: sheet('#a5abad'), pier: 'pier_cap' });
+  stationFront(kit, orange, stations[0].m - skipped);
+  const green = kit.viaduct(line2, { stations: stations2, face: sheet('#3c76b4'), pier: 'pier_cap' });
   return { orange, green };
 }
 
@@ -589,7 +651,7 @@ function stationStair(kit, s, side, dir, { lat = 9, rise = 5.8 } = {}) {
 /** What belongs to IT Centre and Salt Lake Sector V stations at road level. */
 function twinStations(kit, strip, a, b) {
   const { track } = kit;
-  overDeck(kit, a - 52, a + 54, 0.88);
+  overDeck(kit, a - 52, a + 54, 0.88, 'deck_pale');
   const link = new Site(kit, (a + b) / 2, 0, { y: 0, reach: 260 });
   footbridge(link, -(beyond(kit, link.s, 'right', 4)), 15, 6.9);
   link.done();
@@ -615,11 +677,12 @@ function twinStations(kit, strip, a, b) {
   }
   board.block(0, 0, 3);
   board.done();
-  // White railings before the station, rust-brown ones below it, along the footpath.
+  // Cream railings before the station, rust-brown ones below it, along the footpath.
   strip.along(a - 96, a + 60, 'left', 0.7, 2.4, (on, k, s) => {
-    const c = s < a - 40 ? '#eceeea' : '#7b4632';
+    const c = s < a + 12 ? '#e3d7ac' : '#7b4632';
     const p = on('paint');
-    for (const y of [0.35, 0.68, 1]) p.box(2.4, 0.055, 0.055, c, 0, y, 0);
+    for (const y of [0.3, 1]) p.box(2.4, 0.055, 0.055, c, 0, y, 0);
+    for (let i = 0; i < 8; i++) p.box(0.035, 0.7, 0.035, c, -1.05 + i * 0.3, 0.65, 0);
     p.box(0.09, 1.1, 0.09, c, 1.2, 0.55, 0);
   }, { y: PATH, clear: 0 });
   // The red water main beside it.
@@ -629,7 +692,7 @@ function twinStations(kit, strip, a, b) {
 
 /** Nalban station over the median: stairs on both sides, a glazed bridge, and the works that are still going on around it. */
 function nalbanStation(kit, strip, s) {
-  overDeck(kit, s - 58, s + 60, 0.88);
+  overDeck(kit, s - 58, s + 60, 0.88, 'deck_pale');
   stationStair(kit, s - 46, 'left', 1, { lat: 7 });
   stationStair(kit, s + 50, 'left', -1, { lat: 7 });
   stationStair(kit, s - 40, 'right', 1, { lat: 7 });
@@ -637,14 +700,22 @@ function nalbanStation(kit, strip, s) {
   const link = new Site(kit, s + 24, 0, { y: 0, reach: 260 });
   footbridge(link, -beyond(kit, s, 'right', 10), kit.track.half + 12, 6.4, { glass: '#3f88c4' });
   link.done();
-  // White entrance hall with ribbon windows.
+  // White entrance hall: dark ribbon windows along the road, a mural on the end that faces the traffic, steel-framed link to the station.
   const g = facing(kit, s + 8, 'left', 24);
   const b = g.on('trim');
-  b.box(24, 7.6, 9, '#eef0ec', 0, 3.8, -4.5);
-  for (const y of [2.2, 5.4]) g.on('facadeRing').box(22.4, 1.4, 0.1, '#3f6f93', 0, y, 0.03);
-  b.box(24.8, 0.5, 10, '#2b6cb2', 0, 7.8, -4.5);
-  b.box(24.1, 0.35, 0.2, '#2b6cb2', 0, 3.85, 0.06);
-  g.sign(textPanel(1024, 120, { bg: '#2b6cb2', items: [{ text: 'নলবন', bengali: true, size: 74, x: 0.2 }, { text: 'नलबन', bengali: true, size: 74, x: 0.46 }, { text: 'NALBON', size: 84, x: 0.76, y: 0.54 }] }), 9, 1.05, 0, 7.1, 0.12);
+  b.box(24, 9.4, 9, '#eceeec', 0, 4.7, -4.5);
+  for (const [y, w] of [[2.4, 21], [5.2, 21], [7.9, 14]]) {
+    g.on('facadeRing').box(w, 1.35, 0.1, '#5d6c70', (w - 21) / 2, y, 0.03);
+    for (let x = 0; x <= w; x += 2.625) b.box(0.12, 1.35, 0.16, '#dfe2e0', (w - 21) / 2 - w / 2 + x, y, 0.05);
+  }
+  for (const y of [3.75, 6.6]) b.box(24.1, 0.07, 0.12, '#b9bdbb', 0, y, 0.03);
+  b.box(24.5, 0.35, 9.5, '#d9dcda', 0, 9.5, -4.5);
+  picture(kit, g, sunMural(), 6.4, 8.8, -12.06, 4.6, -4.2, -Math.PI / 2);
+  const steel = g.on('paint');
+  for (const z of [0, 14]) for (const y of [4.9, 7.6]) steel.box(0.24, 0.3, 15, '#3f464a', -7 + (z ? 3 : 0), y, 7.5);
+  for (let k = 0; k < 7; k++) for (const x of [-7, -4]) steel.bar([x, k % 2 ? 7.6 : 4.9, k * 2.1], [x, k % 2 ? 4.9 : 7.6, k * 2.1 + 2.1], 0.09, '#4b5357', 4);
+  g.on('facadeRing').box(2.8, 2.3, 14.6, '#6f8086', -5.5, 6.25, 7.4);
+  g.sign(textPanel(1024, 120, { bg: '#5b3b46', items: [{ text: 'নলবন', bengali: true, size: 74, x: 0.2 }, { text: 'नलबन', bengali: true, size: 74, x: 0.46 }, { text: 'NALBON', size: 84, x: 0.76, y: 0.54 }] }), 9, 1.05, 6, 7.95, 0.14);
   g.block(0, -4.5, 13);
   g.done();
   // Cream railings on both kerbs.
@@ -1064,6 +1135,7 @@ export function saltLake(kit, map, { orange }) {
   residentsGate(kit, at(6284));
   wall(strip, 'garden', at(6140), at(6214), 'left', 6);
   wall(strip, 'pink', at(6150), at(6272), 'right', 6);
+  wall(strip, 'mural', at(6216), at(6252), 'left', 4.7);
   wall(strip, 'mural', at(6276), at(6336), 'left', 6);
   wall(strip, 'pink', at(6296), at(6420), 'right', 6);
   wall(strip, 'stone', at(6338), at(6440), 'left', 6);
@@ -1095,6 +1167,7 @@ export function saltLake(kit, map, { orange }) {
   });
 
   substation(kit, strip, at(6772), 21);
+  finSculpture(kit, at(6850));
   siteFence(kit, at(6704), at(6730), -half - 7, ['#2467ae', '#1f5c9f', '#2b72bd']);
   adGantry(kit, at(6812), [
     [0.5, 11, 3.6, { bg: '#f4efe2', border: '#a3231c', items: [{ text: 'শাড়ির সাজে পুজো', bengali: true, size: 128, y: 0.36, color: '#a3231c' }, { text: 'BENARASI KUTHI', size: 104, y: 0.74, color: '#3b1c10' }] }],
@@ -1151,8 +1224,11 @@ export function saltLakeGreen(kit, map) {
   const clipped = [[-0.55, 0.12], [-0.5, 0.78], [-0.36, 0.88], [0.36, 0.88], [0.5, 0.78], [0.55, 0.12]];
   const bare = (i) => P.s[i] < at(7742) || P.y[i] > 0.12 || kit.medianGap[i] < 4;
   for (const [path, sign] of [[P, 1], [O, -1]]) kit.mesh(sweep(path, clipped.map(([l, h]) => [l + sign * (half + 1.25), h]), { vScale: 2.6, uScale: 2.6, skip: bare, mirror: sign < 0, lampS: P.s }), kit.mat.hedge, { cast: true });
+  // A lower one close behind the kerb, broken here and there, where the verge is planted.
+  const low = [[-0.4, 0.12], [-0.36, 0.55], [-0.24, 0.62], [0.24, 0.62], [0.36, 0.55], [0.4, 0.12]];
+  kit.mesh(sweep(P, low.map(([l, h]) => [l - half - 1.15, h]), { vScale: 2.6, uScale: 2.6, skip: (i) => kit.openL(i) || !((P.s[i] > at(7900) && P.s[i] < at(8190)) || P.s[i] > at(8540)) || (P.s[i] | 0) % 46 < 9, lampS: P.s }), kit.mat.hedge, { cast: true });
   // And the strip between the road and the slip road beside the park.
-  kit.mesh(sweep(P, clipped.map(([l, h]) => [l - half - 4.4, h]), { vScale: 2.6, uScale: 2.6, skip: (i) => P.s[i] < at(7940) || kit.openL(i) || (P.s[i] > at(8190) && P.s[i] < at(8430)) || (P.s[i] > at(8470) && P.s[i] < at(8520)), lampS: P.s }), kit.mat.hedge, { cast: true });
+  kit.mesh(sweep(P, clipped.map(([l, h]) => [l - half - 4.4, h]), { vScale: 2.6, uScale: 2.6, skip: (i) => P.s[i] < at(7700) || P.y[i] > 0.12 || kit.openL(i) || (P.s[i] > at(8190) && P.s[i] < at(8430)) || (P.s[i] > at(8470) && P.s[i] < at(8520)), lampS: P.s }), kit.mat.hedge, { cast: true });
 
   const canal = ['coconut', 'coconut', 'rain_tree', 'date_palm', 'neem', 'royal_palm', 'banana', 'kadam'];
   const avenue = (a, b, side, lat, every, kinds, scale = [0.8, 1.05]) => kit.avenue({ from: at(a), to: Math.min(L - 8, at(b)), every, side, lat, kinds, scale });
@@ -1160,12 +1236,12 @@ export function saltLakeGreen(kit, map) {
   avenue(6146, 6560, 'right', 3.6, 9, ['royal_palm'], [0.75, 0.95]);
   avenue(6444, 6540, 'left', 3.6, 14, ['royal_palm', 'rain_tree2', 'neem']);
   avenue(6640, 7090, 'right', 3.6, 11, ['kadam', 'neem', 'rain_tree2', 'coconut', 'chhatim']);
-  avenue(6650, 6860, 'left', 3.6, 15, ['small_tree', 'neem', 'kadam']);
+  avenue(6650, 6826, 'left', 3.6, 15, ['small_tree', 'neem', 'kadam']);
   avenue(7690, 7900, 'left', 3.5, 13, ['royal_palm', 'date_palm']);
   avenue(7700, 8190, 'right', 3.6, 11, ['coconut', 'date_palm', 'neem', 'coconut']);
-  avenue(7930, 8190, 'left', 3, 12, ['date_palm', 'royal_palm', 'small_tree']);
+  avenue(7900, 8190, 'left', 2.9, 8.5, ['royal_palm', 'royal_palm', 'date_palm', 'small_tree', 'royal_palm', 'debdaru'], [0.75, 1.05]);
   avenue(8350, 8820, 'right', 3.6, 6.5, ['royal_palm', 'debdaru', 'royal_palm'], [0.75, 0.95]);
-  avenue(8530, 8820, 'left', 3, 11, ['date_palm', 'date_palm', 'shrub']);
+  avenue(8540, 8820, 'left', 2.9, 11, ['neem', 'small_tree', 'date_palm', 'rain_tree2'], [0.6, 0.85]);
 
   kit.scatter({ from: at(6150), to: at(6560), count: 120, side: 'left', near: 9, far: 42, kinds: ['rain_tree', 'neem', 'kadam', 'banana', 'coconut', 'gulmohar'], scale: [0.85, 1.25] });
   kit.scatter({ from: at(6150), to: at(6560), count: 60, side: 'right', near: 9, far: 34, kinds: ['royal_palm', 'neem', 'coconut', 'debdaru'], scale: [0.85, 1.15] });
@@ -1180,7 +1256,7 @@ export function saltLakeGreen(kit, map) {
   kit.scatter({ from: at(8570), to: L - 6, count: 110, side: 'left', near: 24, far: 44, kinds: ['rain_tree', 'neem', 'kadam', 'date_palm', 'shrub'], scale: [0.85, 1.2] });
 
   // Tourist coaches, a minibus and cabs waiting in the slip road past the entrance.
-  [['coach', 8566], ['coach', 8579], ['minibus', 8590], ['coach', 8602], ['cab', 8614], ['taxi', 8620], ['cab', 8626], ['coach', 8638], ['coach', 8651], ['taxi', 8663]].forEach(([kind, ref], i) => {
+  [['coach', 8566], ['coach_pink', 8579], ['minibus', 8590], ['coach_green', 8602], ['cab', 8614], ['taxi', 8620], ['cab', 8626], ['coach', 8638], ['coach_pink', 8651], ['taxi', 8663]].forEach(([kind, ref], i) => {
     const p = P.at(at(ref), -half - 8.6);
     kit.place(`parked_${kind}`, p.x, kit.streetY(p.x, p.z), p.z, p.heading + 0.02 * ((i % 3) - 1), at(ref));
   });

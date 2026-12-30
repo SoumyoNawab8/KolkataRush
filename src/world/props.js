@@ -62,5 +62,30 @@ export function looseProps(mat, half) {
     }
   }
 
-  return { cone: part(cone), bollard: part(bollard), drum: part(drum), hoarding: part(hoarding), planter: part(planter), portal: part(portal) };
+  // Metro pier beyond Technopolis: a plain round column under an angular hammerhead. Origin at the soffit.
+  const capped = new GeoBuilder();
+  capped.add(new THREE.CylinderGeometry(1.02, 1.02, 14.2, 28).translate(0, -9.05, 0), '#bdb5a5');
+  const head = new THREE.Shape([[-1.15, -2.15], [1.15, -2.15], [2.05, -1.05], [2.05, -0.2], [-2.05, -0.2], [-2.05, -1.05]].map(([x, y]) => new THREE.Vector2(x, y)));
+  capped.add(new THREE.ExtrudeGeometry(head, { depth: 2.3, bevelEnabled: false }).translate(0, 0, -1.15), '#cbbd9f');
+  for (const x of [-1.5, 1.5]) capped.box(0.8, 0.22, 0.8, '#55524d', x, -0.1, 0);
+  const foot = new GeoBuilder();
+  foot.cyl(1.32, 1.42, 1.5, '#b3ab9b', 0, 0.15, 0, 28);
+
+  // Deck of the stations over the road: pale coffers on bare columns, a red water main along the edge. As in build_models.py.
+  const pale = new GeoBuilder();
+  const tubes = new GeoBuilder();
+  const [X0, X1, Y, L] = [-14, 33, 6.3, 16];
+  const mid = (X0 + X1) / 2;
+  pale.box(X1 - X0, 0.5, L, '#cfc3a6', mid, Y + 1.55, 0);
+  for (let k = 0; k < 4; k++) pale.box(X1 - X0, 1.3, 0.55, '#e0d4b6', mid, Y + 0.65, -6 + k * 4);
+  for (let k = 0; k < 12; k++) pale.box(0.5, 1.05, L, '#d9cdaf', X0 + ((k + 0.5) * (X1 - X0)) / 12, Y + 0.775, 0);
+  for (const x of [X0, X1]) pale.box(0.6, 2.3, L, '#ddd6c6', x, Y + 1.05, 0);
+  for (const x of [-11.4, 9.5, 30.4]) {
+    pale.box(1.25, Y + 0.2, 1.25, '#c5bba6', x, (Y + 0.2) / 2, 0);
+    pale.box(2.4, 0.6, 2.4, '#d3c8ae', x, Y - 0.2, 0);
+  }
+  for (const x of [-10.2, 8.3]) pale.add(new THREE.CylinderGeometry(0.11, 0.11, L, 10).rotateX(Math.PI / 2).translate(x, Y - 0.2, 0), '#7e2a33');
+  for (const x of [-5.5, 5.5, 13.5, 24.5]) tubes.box(0.22, 0.1, 1.5, '#fff4dc', x, Y - 0.01, 0);
+
+  return { pier_cap: part(capped, mat.trim), pier_foot: part(foot, mat.trim), deck_pale: [...part(pale, mat.trim), ...part(tubes, mat.glow)], cone: part(cone), bollard: part(bollard), drum: part(drum), hoarding: part(hoarding), planter: part(planter), portal: part(portal) };
 }

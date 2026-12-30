@@ -444,9 +444,9 @@ export function metroWorks(kit, from, to) {
 }
 
 /** Coffered station deck over the whole road: the driver passes underneath. */
-export function overDeck(kit, from, to, drop = 1) {
+export function overDeck(kit, from, to, drop = 1, model = 'deck') {
   kit.covers.push([from - 8, to + 8]);
-  for (let s = from; s < to; s += 16) kit.inst.add('deck', kit.matrix(s, 0, { y: 0, yaw: Math.PI, scale: [1, drop, 1] }), s);
+  for (let s = from; s < to; s += 16) kit.inst.add(model, kit.matrix(s, 0, { y: 0, yaw: Math.PI, scale: [1, drop, 1] }), s);
 }
 
 /** Wall of advertising hoardings on steel scaffolds, turned towards the traffic. boards: [s, nearest metres right of the player's line, width, height, metres above the road]. */

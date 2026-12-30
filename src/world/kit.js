@@ -101,7 +101,8 @@ export class CityKit {
     fallen.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(0.75), 3));
     this.forest.define('litter', [{ geometry: fallen, material: mat.litter }], null, { ground: true });
     // The same railing with its bars painted yellow, as some panels are in New Town.
-    const repaint = (hex, all) => model('fence', mat).map((p) => {
+    const repaint = (hex, all, of = 'fence') => model(of, mat).map((p) => {
+      if (p.material === mat.glow) return p;
       const g = p.geometry.clone();
       const c = g.attributes.color;
       const y = new THREE.Color(hex);
@@ -111,9 +112,10 @@ export class CityKit {
     inst.define('fence_yellow', repaint('#dcae1e'), { keep: true });
     inst.define('fence_cream', repaint('#d9bd76'), { keep: true });
     inst.define('fence_green', repaint('#24523a', true), { keep: true }); // round the gardens of the median by Eco Park
+    inst.define('lamp_tri_grey', repaint('#8c9296', true, 'lamp_tri'), { keep: true });
     inst.define('dish', [{ geometry: dish().build(), material: mat.paint, cast: false }], { keep: true });
     inst.define('water_tank', model('water_tank', mat).map((p) => ({ ...p, cast: false })), { range: 'far', thin: true });
-    for (const [n, parts] of Object.entries(looseProps(mat, this.track.half))) inst.define(n, parts, n === 'portal' ? { range: 'far' } : { keep: true });
+    for (const [n, parts] of Object.entries(looseProps(mat, this.track.half))) inst.define(n, parts, /^(portal|pier_|deck_)/.test(n) ? { range: 'far' } : { keep: true });
     const box = new THREE.BoxGeometry(1, 1, 1);
     for (const [name, material] of Object.entries(mat.facades)) {
       inst.define(`facade:${name}`, [{ geometry: box, material }], { range: 'far' });
@@ -197,7 +199,7 @@ export class CityKit {
   }
 
   /** Both carriageways, kerbs, footpaths, median, fences and any elevated sections. openings: { L, R } lists of [s, half width]. */
-  road({ openings = { L: [], R: [] }, medianFence = () => false, medianRail = () => false, farRail = () => false, bridge = () => false, yellow = () => false, cream = () => false, nearRail = () => true } = {}) {
+  road({ openings = { L: [], R: [] }, medianFence = () => false, medianRail = () => false, farRail = () => false, bridge = () => false, yellow = () => false, cream = () => false, nearRail = () => true, planted = () => false } = {}) {
     const { P, O, half, length } = this.track;
     const { mat } = this;
     const lampS = P.s;
@@ -225,7 +227,8 @@ export class CityKit {
     // Footpaths, with a sandy verge falling away behind them.
     const fl = -half - 0.32;
     const pave = [[fl - 4.8, 0.2], [fl, 0.2]];
-    this.mesh(sweep(P, pave, { vScale: 2.4, uScale: 2.4, skip: (i) => raised(i) || openL(i) }), mat.pavers);
+    this.mesh(sweep(P, pave, { vScale: 2.4, uScale: 2.4, skip: (i) => raised(i) || openL(i) || planted(P.s[i]) }), mat.pavers);
+    this.mesh(sweep(P, [[fl - 4.8, 0.2], [fl - 2.4, 0.3], [fl, 0.2]], { vScale: 9, uScale: 9, skip: (i) => raised(i) || openL(i) || !planted(P.s[i]) }), mat.medianGrass);
     this.mesh(sweep(O, pave.map(([l, h]) => [-l, h]).reverse(), { vScale: 2.4, uScale: 2.4, mirror: true, lampS, skip: (i) => raised(i) || openR(i) }), mat.pavers);
     const verge = [[fl - 6.4, GROUND_Y - 0.05], [fl - 4.95, 0.12], [fl - 4.8, 0.2]];
     this.mesh(sweep(P, verge, { vScale: 14, uScale: 14, skip: (i) => raised(i) || openL(i) }), mat.grass);
@@ -483,7 +486,7 @@ export class CityKit {
 
   // ------------------------------------------------------------ street furniture
 
-  lamps(from = 0, to = this.track.length) {
+  lamps(from = 0, to = this.track.length, { single = () => false, grey = () => false } = {}) {
     const { P, O, half } = this.track;
     const add = (name, s, lat, o, heads) => {
       const m = this.matrix(s, lat, o);
@@ -499,14 +502,14 @@ export class CityKit {
       const i = P.indexAt(s);
       const gap = this.medianGap[i];
       const y = P.y[i] + 0.15;
-      const mid = gap > 3.4 ? add('lamp_tri', s, half + 1.4, { y }, TRI) : add('lamp_twin', s, half + 0.32 + gap / 2, { y, yaw: L }, [[0, 10, 2.6], [0, 10, -2.6]]);
+      const mid = gap > 3.4 && single(s) ? add('lamp_single', s, half + 1.4, { y, yaw: -L }, [[0, 10, 2.9]]) : gap > 3.4 ? add(grey(s) ? 'lamp_tri_grey' : 'lamp_tri', s, half + 1.4, { y }, TRI) : add('lamp_twin', s, half + 0.32 + gap / 2, { y, yaw: L }, [[0, 10, 2.6], [0, 10, -2.6]]);
       this.lampSpots.push({ s, p: mid[0] });
       const s2 = s + LAMP_SPACING / 2;
       const j = P.indexAt(Math.min(P.length - 1, s2));
       if (s2 >= to || P.y[j] > 0.12) continue;
-      const plain = s2 < this.track.gateS;
+      const plain = s2 < this.track.gateS || single(s2);
       if (!this.openL(j)) {
-        const side = plain ? add('lamp_single', s2, -half - 1.5, { y: 0.2, yaw: L }, [[0, 10, 2.9]]) : add('lamp_tri', s2, -half - 1.5, { y: 0.2 }, TRI);
+        const side = plain ? add('lamp_single', s2, -half - 1.5, { y: 0.2, yaw: L }, [[0, 10, 2.9]]) : add(grey(s2) ? 'lamp_tri_grey' : 'lamp_tri', s2, -half - 1.5, { y: 0.2 }, TRI);
         this.lampSpots.push({ s: s2, p: side[0] });
       }
       if (!this.openR(j)) {
@@ -669,7 +672,7 @@ export class CityKit {
   // ------------------------------------------------------------ metro
 
   /** Elevated line along [x, z, deck height] points, with piers kept off the carriageways. */
-  viaduct(points, { stations = [], bay = 20, reach = 70, face = this.mat.peach } = {}) {
+  viaduct(points, { stations = [], bay = 20, reach = 70, face = this.mat.peach, pier = 'pier' } = {}) {
     const { track, mat } = this;
     const col = (k) => Float32Array.from(points, (p) => p[k]);
     const line = new Path(col(0), col(1), points[0].length > 2 ? col(2) : new Float32Array(points.length).fill(9.4));
@@ -694,8 +697,8 @@ export class CityKit {
         const p = line.at(Math.min(line.length - 1, Math.max(0, m + d)));
         if (track.clearance(p.x, p.z) < 1.75) continue;
         const s = home(p.x, p.z);
-        this.place('pier', p.x, p.y - drop, p.z, p.heading, s);
-        this.place('pier_base', p.x, GROUND_Y + (track.clearance(p.x, p.z) < 6 ? 0.7 : 0), p.z, p.heading, s);
+        this.place(pier, p.x, p.y - drop, p.z, p.heading, s);
+        this.place(pier === 'pier' ? 'pier_base' : 'pier_foot', p.x, GROUND_Y + (track.clearance(p.x, p.z) < 6 ? 0.7 : 0), p.z, p.heading, s);
         this.block(p.x, p.z, 2.3);
         return;
       }

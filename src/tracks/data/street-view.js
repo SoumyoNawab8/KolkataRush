@@ -174,10 +174,10 @@ export const SEEN = {
   '-32593,-3044': [5, 6, '#f4f2ea'],
   '-36016,-3076': [5, 7, '#e4dfcb', { shop: false }],
   '-36115,-3183': [5, 6, '#dfe0cc', { shop: false }],
+  '-36629,-2733': [5, 4, '#e3efe9', { shop: false, roof: '#4f8f74' }], // white bands and green-framed glass behind the mural
   '-36241,-3250': [2, 6, '#a9aba6', { shop: false }],
   '-36401,-3318': [3, 7, '#e9e4d2', { shop: false }],
   '-36535,-2180': [0, 0, '', { on: [[-3672, -192, 30, 30, 25, 17, 5, '#f2cc55']] }], // the gold glass tower behind Webel
-  '-36629,-2733': [5, 6, '#e6ebec', { shop: false, roof: '#4f8f74' }], // Webel Bhavan
   '-36685,-3398': [3, 6, '#ece6d6', { shop: false }],
   '-37171,-3903': [5, 6, '#f0eee4', { shop: false }],
   '-37267,-3799': [5, 6, '#f0f1ee', { shop: false }],

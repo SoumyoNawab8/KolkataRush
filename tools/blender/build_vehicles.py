@@ -273,7 +273,7 @@ def seam(m, side, z, v0, v1, slant=0.0, col='#3a2c08', w=.007):
             face(m, [(p.x * s, p.y, p.z - w), (p.x * s, p.y, p.z + w), (q.x * s, q.y, q.z + w), (q.x * s, q.y, q.z - w)], col, (s, 0, 0), smooth=False)
 
 
-STOPS = lambda b0, b1, c0: [(0, 1), (.34, .995), (.66, .98), (.86, .945), (.955, .86), (.99, .74), (1, .4), (1, b0), (1, b1), (1, (b1 + c0) / 2), (.992, c0), (.965, c0 - .16 if c0 > -.75 else -.86), (.87, -.945), (.62, -.982), (.32, -.996), (0, -1)]
+STOPS = lambda b0, b1, c0: [(0, 1), (.34, .995), (.66, .98), (.86, .945), (.955, .86), (.99, .74), (1, .4), (1, b0), (1, b1), (1, (b1 + c0) / 2), (.992, c0), (.965, c0 - .16 if c0 > -.75 else -.86), (.87, -.945), (.66, -.978), (.32, -.996), (0, -1)]
 
 
 def ambassador():
@@ -282,23 +282,23 @@ def ambassador():
     yellow, blue = '#eba712', '#182a63'
     c = dict(
         z=(-2.13, 2.08), axle=.325, tread=.17, wheels=[(1.27, .375), (-1.19, .355)],
-        half=curve((-2.13, .64), (-2.05, .72), (-1.8, .785), (-1.2, .82), (-.4, .81), (.5, .815), (1.3, .828), (1.75, .81), (1.97, .765), (2.05, .72), (2.08, .67)),
+        half=curve((-2.13, .64), (-2.05, .72), (-1.8, .785), (-1.2, .838), (-.5, .81), (.5, .815), (1.3, .828), (1.75, .81), (1.97, .765), (2.05, .72), (2.08, .67)),
         shoulder=curve((-2.13, .72), (-1.95, .82), (-1.4, .905), (-.7, .935), (.5, .945), (1.1, .95), (1.6, .93), (1.9, .885), (2.03, .83), (2.08, .77)),
         centre=curve((-2.13, .74), (-2.0, .87), (-1.7, .99), (-1.3, 1.055), (-.6, 1.05), (.7, 1.075), (1.2, 1.06), (1.65, 1.02), (1.92, .94), (2.04, .85), (2.08, .78)),
         sill=curve((-2.13, .40), (-1.8, .33), (0, .27), (1.7, .33), (2.08, .40)),
         bulge=curve((0, .925), (.2, .975), (.5, 1), (.75, .99), (.92, .955), (1, .91)),
-        v=[0, .13, .3, .48, .64, .74, .84, .93, 1], u=[.05, .13, .24, .36, .52, .7, .86, 1],
+        v=[0, .13, .3, .48, .64, .72, .86, .93, 1], u=[.05, .13, .24, .36, .52, .7, .86, 1],
         deck=curve((0, 0), (.13, .16), (.36, .55), (.7, .9), (1, 1)),
         # The wings stand proud of the bonnet and of the boot.
         wing=lambda z, u: .045 * math.exp(-((u - .1) / .09) ** 2) * min(1, max(0, (abs(z + .1) - .8) * 2)) * (1 if abs(z) < 1.9 else .4),
-        band=(.74, .84, -1.98, 1.86, blue), cabin=(-1.5, .98),
-        stops=STOPS(.13, .05, -.6), tags=['screen', 'screen', 'screen', 'pillar', 'pillar', 'front', 'front', 'pillar', 'rear', 'rear', 'pillar', 'pillar', 'back', 'back', 'back'],
+        band=(.72, .86, -1.99, 1.9, blue), cabin=(-1.5, .98),
+        stops=STOPS(.13, .05, -.6), tags=['screen', 'screen', 'screen', 'pillar', 'pillar', 'front', 'front', 'pillar', 'rear', 'rear', 'pillar', 'pillar', 'pillar', 'back', 'back'],
         levels=[0, .12, .34, .56, .78, .86, .92, .96, .985, 1],
         house=dict(y=curve((0, .93), (.12, 1.03), (.56, 1.29), (.78, 1.425), (.86, 1.475), (.92, 1.518), (.96, 1.55), (.985, 1.57), (1, 1.578)),
                    front=curve((0, .99), (.12, .9), (.56, .6), (.78, .46), (.86, .4), (.92, .31), (.96, .16), (.985, -.03), (1, -.3)),
-                   rear=curve((0, -1.5), (.12, -1.4), (.56, -1.14), (.78, -1.0), (.86, -.94), (.92, -.85), (.96, -.7), (.985, -.52), (1, -.32)),
+                   rear=curve((0, -1.52), (.12, -1.455), (.34, -1.375), (.56, -1.255), (.78, -1.075), (.86, -.975), (.92, -.85), (.96, -.7), (.985, -.52), (1, -.32)),
                    half=curve((0, .765), (.12, .735), (.56, .652), (.78, .6), (.86, .57), (.92, .51), (.96, .4), (.985, .24), (1, 0))),
-        pane=(.12, .78), frame=(CHROME, .011), hub=(CHROME, .62))
+        pane=(.12, .78), frame=(CHROME, .011), hub=('#a4a8a8', .36))
     side, house = car(m, c, yellow)
 
     for z, sl in ((.66, 0), (-.13, 0), (-.93, .1)): seam(m, side, z, .02, 1, sl)
@@ -313,31 +313,38 @@ def ambassador():
         p, q = Vector((s * .16 - .1, 1.09, .95)), Vector((s * .16 + .16, 1.31, .635))
         m.beam(p, q, .012, BLACK)
         m.beam((s * .7, 1.0, .74), (s * .84, 1.09, .76), .016, CHROME)
-        m.tube([(s * .87, 1.13, .78), (s * .87, 1.13, .74)], [.035, .075], CHROME, seg=12, cap=True, scale=(1, .8))
-    # Ridge of the bonnet, gutter of the roof.
-    m.tube([(0, c['centre'](z) + .008, z) for z in (.99, 1.3, 1.6, 1.85, 2.0)], [.012, .016, .016, .015, .01], CHROME, seg=6)
-    m.box(.05, .05, .09, CHROME, 0, .9, 1.95, bevel=.01)
-    # Nose: wide slatted grille in a chrome frame, lamps in the ends of the wings.
-    f = [(.47 * cos(a) * (1 - .1 * sin(a) ** 2), .605 + .125 * sin(a), 2.095 - .04 * abs(cos(a)) ** 3) for a in [i / 24 * math.tau for i in range(25)]]
-    face(m, [(x, y, z - .004) for x, y, z in f[:-1]], '#15171a', (0, 0, 1), smooth=False)
-    m.tube(f, .02, CHROME, seg=6)
-    for i in range(7):
-        y = .515 + i * .03
-        x = .455 * math.sqrt(max(0, 1 - ((y - .605) / .125) ** 2)) + .0
-        m.tube([(-x, y, 2.07), (0, y, 2.112), (x, y, 2.07)], .0085, CHROME, seg=4)
-    m.box(.03, .22, .02, CHROME, 0, .5, 2.105)
+        m.box(.15, .095, .05, '#2b2d30', s * .88, 1.075, .76, bevel=.02)
+        g0, g1 = house(10, 1, .007), house(10, 4, .007)  # quarter light at the back of the rear door
+        m.beam((g0.x * s, g0.y, g0.z + .2), (g1.x * s, g1.y, g1.z + .13), .014, CHROME)
+    # Crease of the bonnet with its chrome spear and badge.
+    top = c['centre']
+    m.tube([(0, top(z) - .006, z) for z in (.99, 1.2, 1.4, 1.6, 1.8, 1.95)], [.012, .02, .024, .024, .02, .01], yellow, seg=6)
+    m.tube([(0, top(z) + .016, z) for z in (1.5, 1.6, 1.75, 1.86)], [.004, .012, .015, .006], CHROME, seg=6, cap=True)
+    m.box(.05, .045, .012, CHROME, 0, .80, 2.075, bevel=.006)
+    # Nose: a wide slatted grille, arched along the top, between big round lamps; amber lamps beside its foot.
+    deep = lambda x: 2.112 - .1 * abs(x / .6) ** 2.4
+    crown = lambda x: .755 - .055 * abs(x / .47) ** 2.2
+    foot = lambda x: .515 + .02 * abs(x / .47) ** 4
+    xs = [-.47 + .94 * i / 14 for i in range(15)]
+    for a, b in zip(xs, xs[1:]): face(m, [(a, foot(a), deep(a)), (b, foot(b), deep(b)), (b, crown(b), deep(b)), (a, crown(a), deep(a))], '#15171a', (0, 0, 1), smooth=False)
+    m.tube([(x, foot(x), deep(x)) for x in xs] + [(x, crown(x), deep(x)) for x in xs[::-1]] + [(xs[0], foot(xs[0]), deep(xs[0]))], .017, CHROME, seg=6)
+    for i in range(8):
+        y = .54 + i * .025
+        row = [x for x in xs[::2] if crown(x) > y + .008]
+        m.tube([(x, y, deep(x) + .008) for x in row], .0085, CHROME, seg=4)
     for s in (-1, 1):
-        m.tube([(s * .6, .735, 1.84), (s * .6, .745, 2.1)], [.11, .114], yellow, seg=16)
-        lamp(m, (s * .6, .745, 2.112), .1, (s * .06, 0, 1), deep=.02)
-        lamp(m, (s * .57, .545, 2.1), .046, (s * .1, 0, 1), col=AMBER, deep=.06)
-        m.tube([(s * .6, .862, 1.98), (s * .6, .885, 2.05), (s * .6, .862, 2.12)], .012, CHROME, seg=5)
+        m.tube([(s * .625, .755, 1.8), (s * .625, .765, 2.06)], [.125, .13], yellow, seg=18)
+        lamp(m, (s * .625, .765, 2.078), .117, (s * .05, 0, 1), deep=.03)
+        lamp(m, (s * .595, .56, 2.1), .05, (s * .1, 0, 1), col=AMBER, deep=.06)
+        p = side(1.36, .92, .008)
+        m.box(.02, .03, .06, AMBER, s * p.x, p.y, 1.36, 'glow')
     # Bumpers with overriders.
     for z, d in ((2.2, 1), (-2.24, -1)):
         bar = [(x, .43, z - d * .2 * abs(x / .82) ** 3) for x in (-.83, -.74, -.5, -.25, 0, .25, .5, .74, .83)]
         m.tube(bar, .06, CHROME, seg=8, cap=True)
         for s in (-1, 1):
-            m.box(.055, .2, .06, CHROME, s * .36, .37, z + d * .02, bevel=.018)
-            m.beam((s * .4, .43, z), (s * .4, .43, z - d * .2), .05, '#2a2c2f')
+            m.box(.075, .17, .07, '#1a1b1d', s * .44, .355, z + d * .03, bevel=.02)
+            m.beam((s * .44, .43, z), (s * .44, .43, z - d * .2), .05, '#2a2c2f')
     plate(m, 'WB 04 G 3127', (0, .345, 2.235), FRONT)
     plate(m, 'WB 04 G 3127', (0, .60, -2.15), BACK, w=.46)
     # Tail: upright lamps at the corners, boot handle and seam.
@@ -349,15 +356,21 @@ def ambassador():
     m.tube([(x, c['centre'](z) * (1 - .035 * (x / .52) ** 2) + .001, z) for x, z in [(.55, -1.55), (.54, -1.9), (.48, -2.07)]], .005, '#6d5010', seg=3)
     # Roof sign and aerial, and what the law wants written on the doors.
     m.box(.4, .035, .16, '#1b1c1e', 0, 1.572, -.12)
-    m.box(.44, .17, .13, '#f6c21d', 0, 1.6, -.12, bevel=.02)
-    text(m, 'TAXI', .1, (0, 1.685, -.0545), FRONT, '#15161a', wide=.36)
-    text(m, 'TAXI', .1, (0, 1.685, -.1855), BACK, '#15161a', wide=.36)
+    m.box(.4, .13, .13, '#f6c21d', 0, 1.6, -.12, bevel=.02)
+    text(m, 'TAXI', .08, (0, 1.665, -.0545), FRONT, '#b3201a', wide=.32)
+    text(m, 'TAXI', .08, (0, 1.665, -.1855), BACK, '#b3201a', wide=.32)
     m.tube([(.62, 1.0, .86), (.66, 1.75, .66)], .004, '#c8ccd0', seg=3)
     for s, r in ((1, LEFT), (-1, RIGHT)):
-        p = side(.27, .58, .006)
-        text(m, 'NO REFUSAL', .055, (p.x * s, p.y, .27), r, blue, wide=.5)
-        p = side(-.5, .58, .006)
-        text(m, 'KOLKATA', .055, (p.x * s, p.y, -.5), r, blue, wide=.42)
+        # The red ring with TAXI on the rear door, the owner's lettering on the stripe and the wing.
+        p = side(-.42, .5, .012)
+        ring(m, (p.x * s, p.y, -.42), .115, .008, '#b3201a', (s, .04, 0), 20)
+        text(m, 'TAXI', .055, (p.x * s, p.y, -.42), r, '#b3201a', wide=.17)
+        p = side(-.42, .79, .008)
+        text(m, 'WB 04 G 3127', .038, (p.x * s, p.y, -.42), r, '#eef0ee', wide=.4)
+        p = side(.3, .56, .01)
+        text(m, 'NO REFUSAL', .05, (p.x * s, p.y, .3), r, blue, wide=.5)
+        p = side(1.62, .79, .008)
+        text(m, 'Ma Tara', .038, (p.x * s, p.y, 1.62), r, '#eef0ee', wide=.22)
     OUT.append(m.done(.5, .5))
 
 
@@ -539,10 +552,10 @@ def mirrors(m, b, tone=BLACK, out=.42):
 
 def bigbus(tourist=False):
     """The royal blue city bus of the state: a screen from side to side, amber destination board, twin round lamps.
-    As a tourist coach it is white over red with one door, and waits beside the park."""
-    route, place, name = ('', 'TOURIST', 'RAJHANGSHA TRAVELS') if tourist else ('215A', 'KARUNAMOYEE', 'PARIBAHAN')
+    As a tourist coach it is turquoise with a yellow and orange swoosh and one door, and waits beside the park."""
+    route, place, name = ('', 'TOURIST', 'BARISHAN') if tourist else ('215A', 'KARUNAMOYEE', 'PARIBAHAN')
     number = 'WB 73 E 2290' if tourist else 'WB 04 J 1184'
-    slat, pod = ('#d9dcdc', '#e4e6e4') if tourist else ('#3f73c4', '#2a62b8')
+    slat, pod = ('#1d7f86', '#e4e6e4') if tourist else ('#3f73c4', '#2a62b8')
     def dress(m, b):
         z, hz, X, top, high = b['z'], b['hz'], b['X'], b['top'], b['high']
         # Pillar down the middle of the screen, black rim, two long wipers.
@@ -557,20 +570,44 @@ def bigbus(tourist=False):
         face(m, [(-.98, y - .15, zb - .012), (.98, y - .15, zb - .012), (.98, y + .15, zb - .05), (-.98, y + .15, zb - .05)], '#0a0b0c', (0, 0, 1), smooth=False)
         if route: text(m, route, .19, (-.72, y, zb + .012), FRONT, LED, up, 'glow', wide=.42)
         text(m, place, .15, (.24 if route else 0, y, zb + .012), FRONT, LED, up, 'glow', wide=1.36)
-        # Nose: slatted grille low down, bumper, lamps.
+        # Nose: black band with the maker's badge, tapering grille of three openings, dark swept lamp clusters, painted bumper.
         f = hz + .055
-        m.box(1.0, .3, .03, '#0e1013', 0, .72, f - .01, bevel=.01)
-        for i in range(6): m.box(.96, .022, .05, slat, 0, .74 + i * .047, f + .002)
-        m.box(2.2, .26, .12, '#1b1d20', 0, .36, hz + .0, bevel=.04)
-        m.box(.2, .1, .02, '#d5dade', 0, 1.1, f - .002, bevel=.02)
+        fz = lambda x: hz + .05 * (1 - (x / .95) ** 2) if abs(x) < .93 else hz - .3 + math.sqrt(max(0, .09 - (abs(x) - .93) ** 2))
+        skin = tones['low']
+
+        def plane(pts, col, out=.008, mat='paint'):  # flat piece wrapped round the bowed nose
+            face(m, [(x, y, fz(x) + out) for x, y in pts], col, (0, 0, 1), mat, False)
+        for x0, x1 in ((-1.12, -.93), (-.93, -.5), (-.5, 0), (0, .5), (.5, .93), (.93, 1.12)):
+            low = lambda x: 1.12 + .1 * min(1, abs(x) / 1.1) ** 3
+            plane([(x0, low(x0)), (x1, low(x1)), (x1, 1.345), (x0, 1.345)], '#101214')
+        ring(m, (0, 1.275, f + .012), .05, .009, CHROME, (0, 0, 1), 16)
+        text(m, 'A', .05, (0, 1.275, f + .012), FRONT, CHROME)
+        text(m, 'ASHOKA LEYLINE', .05, (0, 1.175, f + .012), FRONT, '#e4e7e8', wide=.72)
+        for (y0, y1, w0, w1) in ((.965, 1.05, .56, .60), (.70, .925, .44, .55), (.60, .66, .38, .43)):
+            for e in (-1, 1): plane([(0, y0), (e * w0, y0), (e * w1, y1), (0, y1)], '#0d0f11', .012)
+        for i in range(5): m.box(.9, .012, .02, '#2c3033', 0, .725 + i * .04, f + .008)
         for s in (-1, 1):
-            m.box(.5, .25, .06, '#15181b', s * .78, .735, hz + .0, yaw=s * .12, bevel=.03)
-            for x in (.68, .9): lamp(m, (s * x, .86, hz + .062 - (x - .6) * .13), .088, (s * .12, 0, 1), deep=.03)
-            m.box(.1, .06, .02, AMBER, s * 1.0, 1.03, hz - .03, 'glow', yaw=s * .5)
-            text(m, name, .15, (s * (X + .004), 1.13, -4.0 if s > 0 and not tourist else -.9), LEFT if s > 0 else RIGHT, '#f4f5f2', wide=2.4 if tourist else 1.3)
+            m.beam((s * .66, .58, fz(.66) + .012), (s * .7, 1.1, fz(.7) + .012), .03, skin)
+            shape = [(.72, .79), (.92, .75), (1.1, .80), (1.155, .93), (1.0, .945), (.8, .90)]
+            face(m, [(s * x, y, fz(x) + .02) for x, y in shape], '#0f1114', (s * .3, 0, 1), smooth=False)
+            for x, rr, col in ((.8, .042, LAMP), (.91, .055, LAMP), (1.03, .05, LAMP)): lamp(m, (s * x, .845, fz(x) + .035), rr, (s * (x - .7), 0, 1), rim='#8d9499', col=col, deep=.02)
+            disc(m, (s * 1.13, .885, fz(1.13) + .05), .028, AMBER, (s, 0, .6), 'glow', 10)
+            disc(m, (s * .82, .47, f + .035), .05, '#121417', (0, 0, 1), seg=12)
+        if not tourist: text(m, 'P.D.', .1, (.84, 1.03, fz(.84) + .02), (1, 0, -.1), '#f2f4f3')
+        m.box(2.3, .3, .16, skin, 0, .36, hz - .03, bevel=.06)
+        m.box(1.5, .035, .02, '#101214', 0, .385, f + .0)
+        for s in (-1, 1):
+            if not tourist:  # white oval with the badge of the corporation
+                z0 = -1.25 if s > 0 else .1
+                face(m, [(s * (X + .006), 1.02 + .13 * sin(a), z0 + .21 * cos(a)) for a in [i / 20 * math.tau for i in range(20)]], '#f2f4f3', (s, 0, 0), smooth=False)
+                text(m, 'WBTS', .09, (s * (X + .012), 1.02, z0), LEFT if s > 0 else RIGHT, '#1b4fae', wide=.3)
+            if tourist:
+                for a, col in ((-1.95, '#f2c12e'), (-1.45, '#e8702a'), (-.95, '#15181b')): face(m, [(s * (X + .005), .46, a), (s * (X + .005), .46, a + .42), (s * (X + .005), 1.26, a + 2.3), (s * (X + .005), 1.26, a + 1.7)], col, (s, 0, 0), smooth=False)
+                text(m, name, .34, (s * (X + .012), .92, -.55), LEFT if s > 0 else RIGHT, '#fff1cf', wide=2.1)
+            else: text(m, name, .15, (s * (X + .004), 1.13, -4.0 if s > 0 else -.9), LEFT if s > 0 else RIGHT, '#f4f5f2', wide=1.3)
             if BENGALI and not tourist: text(m, 'কলকাতা', .2, (s * (X + .004), 1.12, 1.55), LEFT if s > 0 else RIGHT, '#f6c62e', wide=.9, font=BENGALI)
             m.box(.012, .07, .16, AMBER, s * (X + .002), 1.18, 3.5, 'glow')
-        plate(m, number, (0, .52, hz + .064), FRONT, w=.62, h=.14)
+        plate(m, number, (0, .5, hz + .068), FRONT, w=.62, h=.14)
         mirrors(m, b)
         # Roof: air intake, hatches, and a pod over the back.
         m.box(1.5, .17, 2.3, pod, 0, high - .05, -2.2, bevel=.06)
@@ -589,9 +626,9 @@ def bigbus(tourist=False):
         if route: text(m, route, .22, (.55, top - .2, r - .006), BACK, LED, mat='glow', wide=.5)
         text(m, 'STOP', .11, (-.55, 1.19, r - .012), BACK, '#f4f5f2')
     gaps = [(3.62, 4.72), (2.5, 3.5), (1.4, 2.4), (.86, 1.3), (-.5, .76), (-1.62, -.62), (-2.74, -1.74), (-3.86, -2.86), (-4.86, -3.98)]
-    blue = '#1b4fae'
-    tones = dict(body=blue, low=blue, stripe='#f0a81c', roof='#2458b6', rail='#15181b', cant=blue)
-    if tourist: tones = dict(body='#eceae4', low='#b3201d', stripe='#f0b41c', roof='#f1f0ea', rail='#15181b', cant='#eceae4')
+    blue = '#1f57c2'
+    tones = dict(body=blue, low=blue, stripe='#f0a81c', roof='#2a62c4', rail='#15181b', cant=blue)
+    if tourist: tones = dict(body='#1fa3ad', low='#1c97a3', stripe='#f0b41c', roof='#25a9b2', rail='#15181b', cant='#1fa3ad')
     coach('coach' if tourist else 'bus', 5.2, 3.12, tones, [(2.62, .48), (-2.66, .48)], gaps, [(3.62, 4.72)] if tourist else [(3.62, 4.72), (-.5, .76)], dress)
 
 
@@ -653,11 +690,27 @@ def auto():
     def nose(i, j, out=0):
         y, a = levels[j], turn[i] * pi / 2
         return Vector(((wide(y) + out) * sin(a) ** .8, y, .42 + (reach(y) - .42 + out) * cos(a) ** .62 if turn[i] < 1 else .42))
-    shell(m, len(turn), len(levels), nose, lambda i, j, s: '#17181a' if i < 2 and j < 5 else canvas if j == 5 else green, lambda p: (0, p.y, .3))
-    for i in range(5):
-        y = .46 + i * .085
-        m.tube([(-.13, y, reach(y) + .0), (0, y, reach(y) + .012), (.13, y, reach(y) + .0)], .011, '#2f3235', seg=4)
-    m.box(.09, .05, .015, CHROME, 0, .9, reach(.92) + .008, bevel=.01)
+    shell(m, len(turn), len(levels), nose, lambda i, j, s: canvas if j >= 4 else green, lambda p: (0, p.y, .3))
+    # Black ribbed tongue down the middle with the badge at its head, number plate on the yellow band, small and square lamps.
+    tongue = [(.50, .15), (.60, .125), (.70, .10), (.78, .085), (.835, .08)]
+    for (y0, w0), (y1, w1) in zip(tongue, tongue[1:]):
+        for a, b in ((-1, 0), (0, 1)): face(m, [(a * w0, y0, reach(y0) + (.03 if a == 0 else .012)), (b * w0, y0, reach(y0) + (.03 if b == 0 else .012)), (b * w1, y1, reach(y1) + (.03 if b == 0 else .012)), (a * w1, y1, reach(y1) + (.03 if a == 0 else .012))], '#17181a', (0, 0, 1))
+    for i in range(6):
+        y = .53 + i * .035
+        m.tube([(-.1, y, reach(y) + .018), (0, y, reach(y) + .036), (.1, y, reach(y) + .018)], .007, '#33373a', seg=4)
+    m.box(.085, .06, .012, '#17181a', 0, .775, reach(.8) + .034, bevel=.012)
+    text(m, 'RE', .032, (0, .805, reach(.8) + .05), FRONT, '#e4e7e8')
+    plate(m, 'WB 05 7341', (0, .925, reach(.9) + .02), FRONT, w=.26, h=.1)
+    for s in (-1, 1):
+        lamp(m, (s * .17, .81, reach(.81) + .004), .026, (s * .2, 0, 1), deep=.02)
+        p = [nose(i, 4, .014) for i in (4, 5)]
+        a, b = Vector((p[0].x * s, 0, p[0].z)), Vector((p[1].x * s, 0, p[1].z))
+        o = Vector((s * .75, 0, 1))
+        face(m, [a + Vector((0, .755, 0)), b + Vector((0, .755, 0)), b + Vector((0, .835, 0)), a + Vector((0, .835, 0))], '#26282a', o, smooth=False)
+        k = o.normalized() * .008
+        q, w = a.lerp(b, .08), a.lerp(b, .92)
+        face(m, [q + k + Vector((0, .765, 0)), w + k + Vector((0, .765, 0)), w + k + Vector((0, .825, 0)), q + k + Vector((0, .825, 0))], AMBER, o, 'glow', False)
+    text(m, 'CNG', .1, (.33, .68, reach(.68) - .045), (1, 0, -.38), '#f2f4f0', wide=.2)
     face(m, [(wide(1) * sin(t * pi / 2) ** .8 * s, 1.0, .42 + (reach(1) - .42) * max(0, cos(t * pi / 2)) ** .62) for s, ts in ((1, turn), (-1, turn[-2::-1])) for t in ts], '#1c1d1f', (0, 1, 0), smooth=False)
     # Steering column wheel, mudguard and lamp.
     wheel_z = 1.03
@@ -673,11 +726,11 @@ def auto():
             face(m, q, BLACK, Vector((0, .205, wheel_z)) - c)
     m.tube([(0, .60, 1.1), (0, .60, 1.235)], [.11, .125], green, seg=16)
     lamp(m, (0, .60, 1.25), .105, (0, -.02, 1), deep=.03)
-    m.tube([(-.14, .5, 1.24), (-.12, .72, 1.27), (0, .745, 1.29), (.12, .72, 1.27), (.14, .5, 1.24)], .008, CHROME, seg=5)
+    m.tube([(-.15, .52, 1.2), (-.125, .7, 1.29), (0, .755, 1.31), (.125, .7, 1.29), (.15, .52, 1.2)], .01, CHROME, seg=5)
     for s in (-1, 1):
-        p = nose(5, 4, .012)
-        lamp(m, (s * p.x, .8, p.z), .036, (s * .7, 0, 1), rim='#26282a', col=AMBER, deep=.03)
-    plate(m, 'WB 05 7341', (0, .345, 1.31), FRONT, w=.26, h=.07)
+        # Two chrome bars wrapped round the mudguard and a hoop over the lamp.
+        for y in (.44, .485): m.tube([(0, y, 1.33), (s * .09, y, 1.31), (s * .135, y, 1.22), (s * .13, y, 1.08)], .011, CHROME, seg=5)
+    m.box(.2, .3, .012, '#1b1c1e', 0, .12, .79)  # mud flap
 
     # Windscreen between thin black posts, a yellow border round it, wiper.
     F = lambda x, t, o=0: Vector((x * (1 - .085 * t), 1.0 + .56 * t, .985 - .25 * t + .05 * (1 - (x / .56) ** 2) + o))
@@ -690,7 +743,9 @@ def auto():
         face(m, [F(s * .52, .05), F(s * .585, .05), F(s * .585, 1), F(s * .52, 1)], canvas, (0, .3, 1), smooth=False)
         m.tube([F(s * .52, t, .012) for t in (.1, .5, .92)], .013, BLACK, seg=5)
     for t in (.1, .92): m.tube([F(x, t, .012) for x in xs], .013, BLACK, seg=5)
-    m.beam(F(.05, .92, .03), F(-.2, .35, .03), .012, BLACK)
+    m.beam(F(.05, .1, .03), F(-.24, .62, .03), .014, BLACK)
+    m.tube([F(.27, t, .012) for t in (.1, .5, .92)], .009, BLACK, seg=4)
+    m.tube([F(x, 1.03, .035) for x in (-.56, -.3, 0, .3, .56)], .028, canvas, seg=6)  # lip above the screen
     for s in (-1, 1):  # mirrors on short stalks
         m.beam((s * .56, 1.05, .93), (s * .7, 1.14, .96), .012, BLACK)
         m.box(.12, .09, .03, BLACK, s * .74, 1.1, .96, bevel=.01)
@@ -753,6 +808,8 @@ def auto():
     for s in (-1, 1):
         m.box(.1, .16, .025, '#26282a', s * .47, .6, -1.292, bevel=.01)
         for y, col in ((.615, AMBER), (.685, TAIL)): m.box(.08, .055, .01, col, s * .47, y, -1.308, 'glow')
+        for y in (.66, .74, .82): m.tube([(s * (fat(z) + .004), y, z) for z in (-1.24, -1.0, -.75)], .008, deep, seg=4)
+        m.tube([(s * .655, .5, -.68), (s * .672, .505, -.93), (s * .66, .5, -1.2), (s * .6, .5, -1.32)], .018, CHROME, seg=6)
         m.tube([(s * .6, .33, -1.12), (s * .6, .36, -1.33), (s * .34, .36, -1.36), (s * .34, .52, -1.34), (s * .57, .52, -1.32)], .017, CHROME, seg=6)
     # Inside: benches of black rexine, bulkhead, handlebar.
     m.box(1.1, .2, .42, '#1b1c1e', 0, .5, -.72, bevel=.05)
@@ -760,6 +817,7 @@ def auto():
     m.box(1.1, .17, .3, green, 0, .335, -.74)
     m.box(.56, .12, .32, '#1b1c1e', 0, .58, .12, bevel=.04)
     m.box(.5, .25, .28, deep, 0, .335, .12)
+    m.box(1.14, .3, .035, green, 0, .335, -.1)
     m.box(.5, .3, .06, '#222326', 0, .78, -.06, bevel=.02)
     m.tube([(0, .5, .82), (0, 1.0, .66)], .025, '#33363a', seg=6)
     m.tube([(-.3, 1.0, .56), (-.12, 1.03, .66), (.12, 1.03, .66), (.3, 1.0, .56)], .015, '#2b2d30', seg=6)

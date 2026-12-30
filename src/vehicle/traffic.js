@@ -42,6 +42,22 @@ const still = (make) => () => {
   return mergeGeometries([body, lights]);
 };
 export const PARKED = Object.fromEntries(Object.entries({ taxi: ambassador, cab, hatch: hatchback, auto, minibus, coach }).map(([name, make]) => [name, still(make)]));
+/** No two tour operators paint alike: the turquoise of the coach turned to another hue. */
+const respray = (by) => () => {
+  const g = PARKED.coach();
+  const c = g.attributes.color;
+  const q = new THREE.Color();
+  const hsl = {};
+  for (let i = 0; i < c.count; i++) {
+    q.setRGB(c.getX(i), c.getY(i), c.getZ(i)).getHSL(hsl);
+    if (hsl.s < 0.35 || hsl.h < 0.42 || hsl.h > 0.56) continue;
+    q.setHSL((hsl.h + by) % 1, hsl.s, hsl.l);
+    c.setXYZ(i, q.r, q.g, q.b);
+  }
+  return g;
+};
+PARKED.coach_pink = respray(0.42);
+PARKED.coach_green = respray(0.84);
 
 const PLAIN_FROM = 55; // metres from the player at which the plainer model takes over
 const HATCH_COLORS = ['#ecebe6', '#dfe0de', '#c9ccd0', '#f1f0ec', '#8c1d18', '#23364f', '#ecebe6', '#4b5157', '#7a5a3a', '#14532d'];
