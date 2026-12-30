@@ -76,6 +76,7 @@ export class CityKit {
     this.rng = makeRng(track.def.seed || 7);
     this.halos = []; // lamp positions for the night-time glow sprites
     this.covers = []; // stretches of road with a roof over them, where no rain falls
+    this.walls = []; // [from, to, lat, side] of boundary walls, so that no weeds grow through them
     this.lampSpots = []; // positions real point lights may jump to
     this.crowd = new Crowd(scene, this);
     this.blocked = new Map(); // footprints already taken by buildings and landmarks
@@ -199,7 +200,7 @@ export class CityKit {
   }
 
   /** Both carriageways, kerbs, footpaths, median, fences and any elevated sections. openings: { L, R } lists of [s, half width]. */
-  road({ openings = { L: [], R: [] }, medianFence = () => false, medianRail = () => false, farRail = () => false, bridge = () => false, yellow = () => false, cream = () => false, nearRail = () => true, planted = () => false } = {}) {
+  road({ openings = { L: [], R: [] }, medianFence = () => false, medianRail = () => false, farRail = () => false, bridge = () => false, yellow = () => false, cream = () => false, nearRail = () => true, planted = () => false, shortKerb = () => false } = {}) {
     const { P, O, half, length } = this.track;
     const { mat } = this;
     const lampS = P.s;
@@ -219,10 +220,13 @@ export class CityKit {
     // Kerbs: outer edges and both sides of the median.
     const kerbL = [[-half - 0.32, 0.2], [-half - 0.04, 0.2], [-half, 0]];
     const kerbR = [[half, 0], [half + 0.04, 0.2], [half + 0.32, 0.2]];
-    this.mesh(sweep(P, kerbL, { vScale: 3, skip: openL }), mat.kerb);
-    this.mesh(sweep(P, kerbR, { vScale: 3 }), mat.kerb);
-    this.mesh(sweep(O, kerbL, { vScale: 3, mirror: true, lampS }), mat.kerb);
-    this.mesh(sweep(O, kerbR, { vScale: 3, mirror: true, lampS, skip: openR }), mat.kerb);
+    // Painted blocks of a metre and a half, half as long where shortKerb says so.
+    for (const [vScale, off] of [[3, (i) => shortKerb(P.s[i])], [1.5, (i) => !shortKerb(P.s[i])]]) {
+      this.mesh(sweep(P, kerbL, { vScale, skip: (i) => off(i) || openL(i) }), mat.kerb);
+      this.mesh(sweep(P, kerbR, { vScale, skip: off }), mat.kerb);
+      this.mesh(sweep(O, kerbL, { vScale, mirror: true, lampS, skip: off }), mat.kerb);
+      this.mesh(sweep(O, kerbR, { vScale, mirror: true, lampS, skip: (i) => off(i) || openR(i) }), mat.kerb);
+    }
 
     // Footpaths, with a sandy verge falling away behind them.
     const fl = -half - 0.32;
@@ -599,7 +603,8 @@ export class CityKit {
         if (open) continue;
         const wild = 0.5 + 0.5 * Math.sin(s * 0.021 + sign) * Math.sin(s * 0.0073 + 2);
         for (let k = 0; k < 7; k++) {
-          const far = half + 5.6 + rng() ** 1.6 * 13;
+          let far = half + 5.6 + rng() ** 1.6 * 13;
+          for (const [a, b, lat, side] of this.walls) if (side === sign && s > a - 1 && s < b + 1 && Math.abs(far - half - lat) < 0.7) far = half + lat + 1.2;
           tuft(path, at + rng(), sign * far, GROUND_Y - 0.02, rng.range(0.7, 1.5) * (0.6 + 0.6 * wild), rng() < 0.05 * wild);
         }
         if (rng() < 0.55) tuft(path, at, sign * (half + 5 + rng() * 0.25), 0.17, rng.range(0.4, 0.8), false);

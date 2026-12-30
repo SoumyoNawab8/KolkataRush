@@ -298,7 +298,7 @@ def ambassador():
                    front=curve((0, .99), (.12, .9), (.56, .6), (.78, .46), (.86, .4), (.92, .31), (.96, .16), (.985, -.03), (1, -.3)),
                    rear=curve((0, -1.52), (.12, -1.455), (.34, -1.375), (.56, -1.255), (.78, -1.075), (.86, -.975), (.92, -.85), (.96, -.7), (.985, -.52), (1, -.32)),
                    half=curve((0, .765), (.12, .735), (.56, .652), (.78, .6), (.86, .57), (.92, .51), (.96, .4), (.985, .24), (1, 0))),
-        pane=(.12, .78), frame=(CHROME, .011), hub=('#a4a8a8', .36))
+        pane=(.12, .78), frame=('#1b1c1e', .012), hub=('#a4a8a8', .36))
     side, house = car(m, c, yellow)
 
     for z, sl in ((.66, 0), (-.13, 0), (-.93, .1)): seam(m, side, z, .02, 1, sl)
@@ -331,13 +331,19 @@ def ambassador():
     for i in range(8):
         y = .54 + i * .025
         row = [x for x in xs[::2] if crown(x) > y + .008]
-        m.tube([(x, y, deep(x) + .008) for x in row], .0085, CHROME, seg=4)
+        if i == 4: m.tube([(x, y + .003, deep(x) + .002) for x in xs if crown(x) > y], .019, yellow, seg=6)  # painted bar between the two banks of slats
+        else: m.tube([(x, y, deep(x) + .008) for x in row], .0085, CHROME, seg=4)
     for s in (-1, 1):
         m.tube([(s * .625, .755, 1.8), (s * .625, .765, 2.06)], [.125, .13], yellow, seg=18)
         lamp(m, (s * .625, .765, 2.078), .117, (s * .05, 0, 1), deep=.03)
         lamp(m, (s * .595, .56, 2.1), .05, (s * .1, 0, 1), col=AMBER, deep=.06)
         p = side(1.36, .92, .008)
         m.box(.02, .03, .06, AMBER, s * p.x, p.y, 1.36, 'glow')
+    # Valance under the bumper: recess for the plate, two louvres and a chrome lip.
+    m.grid([[(x, y, z - .3 * abs(x / .74) ** 3) for x in (-.74, -.62, -.4, 0, .4, .62, .74)] for y, z in ((.27, 1.95), (.31, 2.07), (.45, 2.1))], yellow, flip=True)
+    for s in (-1, 1):
+        for y in (.31, .34, .37): m.box(.09, .014, .012, '#15161a', s * .4, y, 2.103)
+    m.tube([(-.42, .265, 2.1), (-.36, .25, 2.17), (0, .245, 2.19), (.36, .25, 2.17), (.42, .265, 2.1)], .02, CHROME, seg=6, cap=True)
     # Bumpers with overriders.
     for z, d in ((2.2, 1), (-2.24, -1)):
         bar = [(x, .43, z - d * .2 * abs(x / .82) ** 3) for x in (-.83, -.74, -.5, -.25, 0, .25, .5, .74, .83)]
@@ -355,22 +361,28 @@ def ambassador():
     m.tube([(x, c['centre'](z) * (1 - .035 * (x / .52) ** 2) + .001, z) for x, z in [(-.55, -1.55), (-.54, -1.9), (-.48, -2.07)]], .005, '#6d5010', seg=3)
     m.tube([(x, c['centre'](z) * (1 - .035 * (x / .52) ** 2) + .001, z) for x, z in [(.55, -1.55), (.54, -1.9), (.48, -2.07)]], .005, '#6d5010', seg=3)
     # Roof sign and aerial, and what the law wants written on the doors.
-    m.box(.4, .035, .16, '#1b1c1e', 0, 1.572, -.12)
-    m.box(.4, .13, .13, '#f6c21d', 0, 1.6, -.12, bevel=.02)
-    text(m, 'TAXI', .08, (0, 1.665, -.0545), FRONT, '#b3201a', wide=.32)
-    text(m, 'TAXI', .08, (0, 1.665, -.1855), BACK, '#b3201a', wide=.32)
+    m.box(.5, .03, .14, '#1b1c1e', 0, 1.572, -.12)
+    m.box(.54, .11, .12, '#f0b31b', 0, 1.6, -.12, bevel=.03)
+    text(m, 'TAXI', .08, (0, 1.652, -.0595), FRONT, '#b3201a', wide=.4)
+    text(m, 'TAXI', .08, (0, 1.652, -.1805), BACK, '#b3201a', wide=.4)
     m.tube([(.62, 1.0, .86), (.66, 1.75, .66)], .004, '#c8ccd0', seg=3)
     for s, r in ((1, LEFT), (-1, RIGHT)):
         # The red ring with TAXI on the rear door, the owner's lettering on the stripe and the wing.
         p = side(-.42, .5, .012)
         ring(m, (p.x * s, p.y, -.42), .115, .008, '#b3201a', (s, .04, 0), 20)
-        text(m, 'TAXI', .055, (p.x * s, p.y, -.42), r, '#b3201a', wide=.17)
+        if BENGALI: text(m, 'ট্যাক্সি', .06, (p.x * s, p.y, -.42), r, '#b3201a', wide=.17, font=BENGALI)
+        else: text(m, 'TAXI', .055, (p.x * s, p.y, -.42), r, '#b3201a', wide=.17)
         p = side(-.42, .79, .008)
         text(m, 'WB 04 G 3127', .038, (p.x * s, p.y, -.42), r, '#eef0ee', wide=.4)
         p = side(.3, .56, .01)
         text(m, 'NO REFUSAL', .05, (p.x * s, p.y, .3), r, blue, wide=.5)
         p = side(1.62, .79, .008)
         text(m, 'Ma Tara', .038, (p.x * s, p.y, 1.62), r, '#eef0ee', wide=.22)
+    # Published length is 4.325 m over the bumpers on a wheelbase of 2.464 m: take up the difference in the overhangs.
+    front, rear = max(p.z for p in m.v), min(p.z for p in m.v)
+    for p in m.v:
+        if p.z > 1.62: p.z = 1.62 + (p.z - 1.62) * (2.165 - 1.62) / (front - 1.62)
+        if p.z < -1.55: p.z = -1.55 + (p.z + 1.55) * (2.16 - 1.55) / (-rear - 1.55)
     OUT.append(m.done(.5, .5))
 
 
@@ -381,9 +393,9 @@ def tallboy(taxi):
     dark = '#17181a'
     c = dict(
         z=(-1.80, 1.80), axle=.29, tread=.17, wheels=[(1.2, .335), (-1.2, .335)],
-        half=curve((-1.8, .70), (-1.7, .775), (-1.3, .81), (0, .81), (1.1, .81), (1.5, .775), (1.72, .68), (1.8, .56)),
-        shoulder=curve((-1.8, .93), (-1.2, .98), (0, .96), (.9, .93), (1.3, .89), (1.6, .82), (1.8, .70)),
-        centre=curve((-1.8, .95), (-1.2, 1.0), (0, 1.0), (.9, 1.03), (1.3, .98), (1.6, .89), (1.8, .73)),
+        half=curve((-1.8, .70), (-1.7, .775), (-1.3, .81), (0, .81), (1.1, .81), (1.5, .79), (1.72, .735), (1.8, .64)),
+        shoulder=curve((-1.8, .93), (-1.2, .98), (0, .96), (.9, .955), (1.3, .945), (1.6, .915), (1.74, .87), (1.8, .80)),
+        centre=curve((-1.8, .95), (-1.2, 1.0), (0, 1.0), (.9, 1.055), (1.3, 1.045), (1.6, 1.0), (1.74, .93), (1.8, .83)),
         sill=curve((-1.8, .30), (0, .22), (1.8, .26)),
         bulge=curve((0, .94), (.2, .985), (.5, 1), (.7, .99), (.88, .97), (1, .93)),
         v=[0, .1, .2, .4, .58, .72, .8, .9, 1], u=[.06, .15, .3, .5, .75, 1],
@@ -405,7 +417,7 @@ def tallboy(taxi):
             m.box(.02, .028, .15, '#24262a' if taxi else '#dfe1e3', p.x * s, p.y, z, bevel=.006)
     for s in (-1, 1):
         m.beam((s * .74, 1.05, .83), (s * .86, 1.07, .83), .03, dark)
-        m.box(.15, .12, .08, paint, s * .9, 1.02, .84, bevel=.025)
+        m.box(.15, .12, .08, BLACK if taxi else paint, s * .9, 1.02, .84, bevel=.025)
         face(m, [(s * .9 - .06, 1.035, .798), (s * .9 + .06, 1.035, .798), (s * .9 + .06, 1.125, .798), (s * .9 - .06, 1.125, .798)], '#8fa3b0', (0, 0, -1), smooth=False)
         m.beam((s * .2 - .16, 1.045, 1.045), (s * .2 + .2, 1.13, .935), .012, BLACK)
         # Roof rails.
@@ -419,20 +431,21 @@ def tallboy(taxi):
                 face(m, [on(za, dip(za, v0)), on(zb, v0), on(zb, v1), on(za, v1)], '#cfd5d9', (s * .6, .1, 1))
         disc(m, on(1.765, .87, .03) + Vector((0, 0, .02)), .062, LAMP, (s * .75, .1, 1), 'glow')
         disc(m, on(1.62, .88, .026), .04, AMBER, (s * 1, .1, .5), 'glow', seg=10)
-        for j, col in ((1, TAIL), (2, AMBER), (3, TAIL)):
+        for j, col in ((0, '#d9dcdc'), (1, TAIL), (2, '#a80f0c'), (3, TAIL)):
             q = [house(i, j + e, .014) for i, e in ((11, 0), (12, 0), (12, 1), (11, 1))]
             face(m, [(p.x * s, p.y, p.z) for p in q], col, (s * .5, 0, -1), 'glow', smooth=False)
-        q = [side(z, v, .012) for z, v in ((-1.80, .8), (-1.66, .8), (-1.66, .99), (-1.80, .99))]
-        face(m, [(p.x * s, p.y, p.z - .012) for p in q], TAIL, (s, 0, -.6), 'glow', smooth=False)
+        m.box(.24, .022, .012, '#a3130f', s * .5, .5, -1.838)  # reflector in the bumper
         disc(m, (s * .56, .4, 1.795), .045, LAMP, (0, 0, 1), 'glow', seg=12)
     # Grille, bumpers and hatch.
-    m.box(.66, .085, .03, dark, 0, .655, 1.79, bevel=.01)
-    m.box(.6, .016, .035, '#c4cacf', 0, .69, 1.795)
-    m.cyl(.0, .045, .001, '#c4cacf', 0, .7, 1.8, 12)
-    m.box(1.05, .13, .05, dark, 0, .36, 1.782, bevel=.015)
+    m.box(1.0, .1, .03, dark, 0, .72, 1.79, bevel=.01)
+    m.box(.96, .014, .035, '#c4cacf', 0, .745, 1.795)
+    m.box(.96, .014, .035, '#c4cacf', 0, .785, 1.795)
+    disc(m, (0, .77, 1.816), .045, '#dfe3e5', (0, 0, 1), seg=12)
+    m.box(1.15, .17, .05, dark, 0, .33, 1.782, bevel=.015)
     for y in (.39, .43): m.box(.9, .012, .06, '#3b3e42', 0, y, 1.784)
-    m.box(1.36, .17, .09, dark, 0, .34, -1.775, bevel=.03)
-    m.box(.7, .05, .03, dark, 0, .87, -1.808, bevel=.01)
+    m.box(1.42, .22, .09, paint, 0, .38, -1.785, bevel=.04)
+    m.box(1.1, .07, .08, dark, 0, .3, -1.775)
+    m.box(.78, .075, .03, dark, 0, .84, -1.81, bevel=.015)
     m.tube([(-.52, .9, -1.808), (-.5, .53, -1.812), (.5, .53, -1.812), (.52, .9, -1.808)], .005, line, seg=3)
     m.beam((-.02, 1.08, -1.80), (.34, 1.14, -1.79), .012, BLACK)
     bg = '#f2c21b' if taxi else '#f1f1ec'
@@ -441,6 +454,11 @@ def tallboy(taxi):
     plate(m, n, (0, .73, -1.812), BACK, bg)
     if taxi:
         m.box(.5, .13, .15, '#f7f5ee', 0, 1.645, -.2, bevel=.02)
+        # Slatted carrier on the roof, the name of the hailing app across the back window.
+        for z in (-1.3, -1.12, -.94, -.76, -.58): m.beam((-.58, 1.665, z), (.58, 1.665, z), .035, '#8a6b45')
+        for x in (-.4, 0, .4): m.beam((x, 1.68, -1.36), (x, 1.68, -.52), .022, '#2a2c2f')
+        disc(m, (.02, 1.17, -1.80), .03, '#e8722a', (0, 0, -1), seg=10)
+        text(m, 'yatri shathi', .07, (-.24, 1.17, -1.80), BACK, '#f4f5f2', (0, 1, .1), wide=.4)
         text(m, 'TAXI', .085, (0, 1.712, -.1245), FRONT, '#c0251c', wide=.4)
         text(m, 'TAXI', .085, (0, 1.712, -.2755), BACK, '#c0251c', wide=.4)
         # The dome of the Victoria Memorial, the great bridge and a tram, cut out in black along the doors.
@@ -633,7 +651,7 @@ def bigbus(tourist=False):
 
 
 def minibus():
-    """Kolkata's private minibus: maroon with yellow lettering, a cream roof, bars across the windows and a rack above."""
+    """Kolkata's private minibus: maroon with yellow lettering, a yellow board with the route along each side, bars across the windows and a rack above."""
     def dress(m, b):
         z, hz, X, top, high = b['z'], b['hz'], b['X'], b['top'], b['high']
         m.beam((0, 1.3, z(1.3) + .012), (0, top + .02, z(top) + .012), .05, '#7d1a1c')
@@ -642,6 +660,7 @@ def minibus():
         face(m, [(-.9, y - .15, z(y) + .05), (.9, y - .15, z(y) + .05), (.9, y + .15, z(y) + .01), (-.9, y + .15, z(y) + .01)], '#f3c623', (0, 0, 1), smooth=False)
         text(m, 'NICCO PARK - HOWRAH', .13, (0, y, z(y) + .036), FRONT, '#7d1416', up, wide=1.68)
         f = hz + .055
+        m.box(2.0, .52, .03, '#17181a', 0, .7, f - .03)
         m.box(1.15, .36, .03, '#121315', 0, .7, f - .01)
         for i in range(5): m.box(1.12, .03, .05, CHROME, 0, .73 + i * .075, f)
         m.box(1.2, .03, .05, '#f3c623', 0, 1.1, f)
@@ -650,8 +669,16 @@ def minibus():
             lamp(m, (s * .82, .88, hz + .03), .105, (s * .08, 0, 1), deep=.05)
             m.box(.12, .07, .02, AMBER, s * .85, 1.06, hz + .015, 'glow')
             m.beam((s * .15, 1.33, z(1.3) + .03), (s * .62, 1.85, z(1.85) + .012), .018, BLACK)
-            if BENGALI: text(m, 'মা তারা', .24, (s * (X + .004), .99, 1.0 if s < 0 else -.55), LEFT if s > 0 else RIGHT, '#f3c623', wide=.95, font=BENGALI)
-            text(m, 'MINI BUS', .16, (s * (X + .004), 1.0, -.55 if s < 0 else -2.95), LEFT if s > 0 else RIGHT, '#f3c623', wide=.95)
+            r, x = LEFT if s > 0 else RIGHT, s * (X + .004)
+            z0, z1 = -3.3, 1.98 if s > 0 else 3.2
+            face(m, [(x, .99, z0), (x, .99, z1), (x, 1.255, z1), (x, 1.255, z0)], '#edb92a', (s, 0, 0), smooth=False)
+            for y in (.985, 1.258): m.beam((x, y, z0), (x, y, z1), .012, '#5f1417')
+            x = s * (X + .012)
+            text(m, 'NICCO PARK', .15, (x, 1.12, .95 if s > 0 else -.9), r, '#1a1512', wide=1.25)
+            text(m, 'HOWRAH', .15, (x, 1.12, -.95 if s > 0 else .85), r, '#1a1512', wide=.95)
+            disc(m, (x, 1.12, .05 if s > 0 else 0), .085, '#b3201a', (s, 0, 0), seg=14)
+            text(m, 'MINI', .15, (x, 1.12, -2.5 if s > 0 else 2.2), r, '#1a1512', wide=.55)
+            if BENGALI: text(m, 'মা তারা', .22, (x, .78, -.3), r, '#e9c23a', wide=.8, font=BENGALI)
             m.beam((s * (X + .002), .74, -hz + .35), (s * (X + .002), .74, -2.4), .035, '#f3c623')
             # Rails of the luggage rack.
             m.tube([(s * .85, high - .04, -hz + .5), (s * .85, high + .2, -hz + .6), (s * .85, high + .2, .8), (s * .85, high - .04, .95)], .02, '#8d9296', seg=5)
@@ -670,9 +697,9 @@ def minibus():
         # Ladder up the back.
         for x in (.62, .92): m.tube([(x, .75, r - .06), (x, high - .1, r - .05), (x, high + .12, r + .2)], .016, '#c9cdd0', seg=5)
         for i in range(8): m.beam((.62, .85 + i * .25, r - .06), (.92, .85 + i * .25, r - .06), .02, '#c9cdd0')
-    red = '#7d1a1c'
+    red = '#a01c20'
     gaps = [(2.05, 2.95), (1.1, 1.95), (.2, 1.0), (-.7, .1), (-1.6, -.8), (-2.55, -1.7), (-3.15, -2.65)]
-    coach('minibus', 3.55, 2.86, dict(body='#8c1d1f', low=red, stripe='#f3c623', roof='#e9dfc2', rail='#8c1d1f', cant='#e9dfc2', alu='#c9b98a', bars=(1.6, 1.75), hub='#a33a2c'), [(1.62, .42), (-1.95, .42)], gaps, [(2.05, 2.95)], dress)
+    coach('minibus', 3.55, 2.86, dict(body='#a3a19b', low=red, stripe='#a3a19b', roof='#6a2023', rail='#6e1a1d', cant='#6a2023', alu='#8b2b2b', bars=(1.6, 1.75), hub='#a33a2c'), [(1.62, .42), (-1.95, .42)], gaps, [(2.05, 2.95)], dress)
 
 
 # ---------------------------------------------------------------- auto-rickshaw

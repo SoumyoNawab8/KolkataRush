@@ -86,8 +86,9 @@ export default {
     const yellow = (s) => [[2600, 2640], [2925, 2960], [4040, 4100], [4500, 4560], [4600, 4660], [4860, 4900]].some(([a, b]) => s > at(a) && s < at(b));
 
     kit.ground();
-    kit.road({ openings: { L: list(map.opens.L), R: list(map.opens.R) }, medianFence: (s) => s > gate && (s < at(6530) || s > at(7742)), medianRail: (s) => s < at(5340), farRail: (s) => (s > at(2990) && s < at(3440)) || (s > at(3570) && s < at(5030)), bridge: (s) => s > at(1816) && s < at(1888), yellow, cream: (s) => s > at(2790) && s < at(3080), nearRail: (s) => s < at(6120),
-      planted: (s) => (s > at(7690) && s < at(8196)) || s > at(8536), // hedge and palms right up to the kerb
+    kit.road({ openings: { L: list(map.opens.L), R: list(map.opens.R) }, medianFence: (s) => s > gate && (s < at(6530) || s > at(7742) || (s > at(6880) && s < at(7094))), medianRail: (s) => s < at(5340), farRail: (s) => (s > at(2990) && s < at(3440)) || (s > at(3570) && s < at(5030)), bridge: (s) => s > at(1816) && s < at(1888), yellow, cream: (s) => s > at(2790) && s < at(3080), nearRail: (s) => s < at(6120),
+      shortKerb: (s) => s > W,
+      planted: (s) => (s > at(7690) && s < at(8132)) || s > at(8536), // hedge and palms right up to the kerb
     });
     kit.streets(map.roads);
     kit.water(map.water, map.canals);

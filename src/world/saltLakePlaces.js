@@ -102,13 +102,13 @@ const WALLS = {
   /** White panels with a raised orange field, banded pillars and black railings on a scalloped top. */
   garden: [3.2, (on, k) => {
     const b = on('trim');
-    b.box(3.2, 1.5, 0.2, '#ebe8df', 0, 0.75, 0);
-    b.box(2.1, 0.8, 0.06, '#d9742a', 0, 0.85, 0.12);
-    b.box(1.8, 0.55, 0.05, '#e58a3c', 0, 0.85, 0.15);
-    b.box(3.2, 0.12, 0.3, '#d9742a', 0, 0.06, 0);
-    b.box(0.42, 2.1, 0.42, '#e9e4d6', 1.6, 1.05, 0);
-    for (const y of [0.35, 0.95, 1.55]) b.box(0.45, 0.16, 0.45, '#d9742a', 1.6, y, 0);
-    b.box(0.54, 0.12, 0.54, '#c9c3b4', 1.6, 2.13, 0);
+    b.box(3.2, 1.5, 0.2, '#b9a28c', 0, 0.75, 0);
+    b.box(2.1, 0.8, 0.06, '#8f4f36', 0, 0.85, 0.12);
+    b.box(1.8, 0.55, 0.05, '#a8694c', 0, 0.85, 0.15);
+    b.box(3.2, 0.12, 0.3, '#8f4f36', 0, 0.06, 0);
+    b.box(0.42, 2.1, 0.42, '#a2624a', 1.6, 1.05, 0);
+    for (const y of [0.35, 0.95, 1.55]) b.box(0.45, 0.16, 0.45, '#8f4f36', 1.6, y, 0);
+    b.box(0.54, 0.12, 0.54, '#7c4532', 1.6, 2.13, 0);
     for (let i = 0; i < 11; i++) {
       const x = -1.35 + i * 0.27;
       const h = 0.72 - 0.34 * Math.cos((x / 1.45) * (Math.PI / 2));
@@ -116,6 +116,26 @@ const WALLS = {
     }
     on('paint').box(2.8, 0.04, 0.04, '#1c1d1f', 0, 1.82, 0);
     return k;
+  }],
+  /** Rough wall washed in brick red, stained from the ground up, with low black railings. */
+  weathered: [3.6, (on, k) => {
+    const b = on('trim');
+    b.box(3.6, 1.7, 0.22, ['#9c8378', '#917a70', '#a48c81'][k % 3], 0, 0.85, 0);
+    b.box(3.6, 0.45, 0.24, '#665850', 0, 0.22, 0);
+    b.box(0.7 + (k % 4) * 0.3, 0.6, 0.235, '#85706a', -0.8 + (k % 5) * 0.4, 0.7, 0);
+    b.box(3.6, 0.1, 0.34, '#7d6d66', 0, 1.74, 0);
+    b.box(0.36, 1.95, 0.36, '#8f776d', 1.8, 0.97, 0);
+    const r = on('paint');
+    for (let i = 0; i < 9; i++) r.box(0.03, 0.55, 0.03, '#1c1d1f', -1.5 + i * 0.36, 2.02, 0);
+    r.box(3.6, 0.04, 0.04, '#1c1d1f', 0, 2.24, 0);
+  }],
+  /** White panels between blue pillars, by the flyover. */
+  blueWhite: [3.4, (on) => {
+    const b = on('trim');
+    b.box(3.4, 2.3, 0.18, '#eceae4', 0, 1.15, 0);
+    b.box(0.5, 2.5, 0.32, '#2a5fae', 1.7, 1.25, 0);
+    b.box(3.4, 0.16, 0.3, '#2a5fae', 0, 2.32, 0);
+    b.box(3.4, 0.3, 0.22, '#8d8a84', 0, 0.15, 0);
   }],
   pink: [4, (on, k) => {
     const b = on('trim');
@@ -155,11 +175,11 @@ const WALLS = {
   /** White wall with grey framed panels, a dark diamond in each, and barbed wire on forked posts. */
   diamond: [2.8, (on) => {
     const b = on('trim');
-    b.box(2.8, 2.1, 0.2, '#e9e9e4', 0, 1.05, 0);
-    b.box(2.3, 1.4, 0.05, '#9b9d9c', 0, 1.12, 0.11);
-    b.box(2.1, 1.2, 0.05, '#dcdcd6', 0, 1.12, 0.125);
-    b.add(new THREE.CircleGeometry(0.46, 4).scale(1.25, 1, 1).translate(0, 1.12, 0.155), '#55585a');
-    b.box(0.3, 2.25, 0.3, '#dcdcd6', 1.4, 1.12, 0);
+    b.box(2.8, 2.3, 0.2, '#dfe0e2', 0, 1.15, 0);
+    b.box(2.8, 0.2, 0.26, '#4d5662', 0, 2.3, 0);
+    b.box(0.2, 2.3, 0.26, '#4d5662', 1.4, 1.15, 0);
+    b.add(new THREE.CircleGeometry(0.62, 4).scale(1.05, 1.2, 1).translate(0, 1.2, 0.112), '#55585a');
+    b.add(new THREE.CircleGeometry(0.56, 4).scale(1.05, 1.2, 1).translate(0, 1.2, 0.118), '#6d6f70');
     const r = on('paint');
     for (const e of [-1, 1]) {
       r.bar([1.4, 2.2, 0], [1.4, 2.75, e * 0.35], 0.03, '#6d7173');
@@ -169,8 +189,8 @@ const WALLS = {
   /** Old brick wall, half of it lost under creepers. */
   brick: [3, (on, k) => {
     const b = on('trim');
-    b.box(3, 1.9, 0.24, k % 4 ? '#9a5f49' : '#b9a48f', 0, 0.95, 0);
-    for (let r = 0; r < 7; r++) b.box(3, 0.025, 0.26, '#7a4a3a', 0, 0.22 + r * 0.25, 0);
+    b.box(3, 1.9, 0.24, k % 4 ? '#93776a' : '#b0a294', 0, 0.95, 0);
+    for (let r = 0; r < 7; r++) b.box(3, 0.025, 0.26, '#74594e', 0, 0.22 + r * 0.25, 0);
     b.box(3, 0.1, 0.34, '#8d7f70', 0, 1.94, 0);
     const n = [6, 0, 9, 3, 8][k % 5];
     for (let i = 0; i < n; i++) {
@@ -206,6 +226,7 @@ const WALLS = {
 function wall(strip, kind, from, to, side, lat) {
   const [step, draw] = WALLS[kind];
   strip.along(from, to, side, lat, step, draw);
+  strip.kit.walls.push([from, to, lat, side === 'left' ? -1 : 1]);
 }
 
 // ------------------------------------------------------------------ shops
@@ -431,12 +452,7 @@ function clockPost(kit, s, lat, tall = 7.4) {
 
 /** Yellow and black barriers, blue metro sheets, a site office and pipes on the inside of the bend. */
 function bendWorks(kit, strip, from, to) {
-  strip.along(from, to, 'left', 0.9, 2.1, (on, k) => {
-    const b = on('paint');
-    b.add(prism([[-1, -0.3], [1, -0.3], [1, 0.3], [-1, 0.3]], 0, 0.25), '#c9a21d');
-    for (let i = 0; i < 6; i++) b.box(0.34, 0.75, 0.24, (i + k) % 2 ? '#1c1c1d' : '#e7b81c', -0.85 + i * 0.34, 0.55, 0);
-  }, { y: PATH });
-  siteFence(kit, from - 6, to + 14, -kit.track.half - 6.6, ['#2467ae', '#1f5c9f', '#2b72bd']);
+  metroHoarding(kit, strip, from, to + 76);
   const g = facing(kit, (from + to) / 2, 'left', 15);
   const b = g.on('trim');
   b.box(6.2, 2.6, 2.5, '#e8ebec', 0, 1.6, 0);
@@ -511,10 +527,24 @@ function adGantry(kit, s, boards) {
 
 // ------------------------------------------------------------------ metro
 
+/** Pale ribbed panels along the parapets of the viaduct. */
+const ribbed = () => {
+  const map = painted(64, 8, (g) => {
+    const shade = g.createLinearGradient(0, 0, 64, 0);
+    for (const [at, c] of [[0, '#83847f'], [0.18, '#c9c8c2'], [0.62, '#bdbcb6'], [0.85, '#9a9a95'], [1, '#83847f']]) shade.addColorStop(at, c);
+    g.fillStyle = shade;
+    g.fillRect(0, 0, 64, 8);
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.center.set(0.5, 0.5);
+  map.rotation = Math.PI / 2;
+  map.repeat.set(1, 28);
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.75 });
+};
 const sheet = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.25 });
 
 /** Plain pale wall that closes IT Centre towards the oncoming traffic, with the name of the station above the road. */
-function stationFront(kit, line, m) {
+function stationFront(kit, line, m, bn, en) {
   const { P } = kit.track;
   const ends = [-1, 1].map((e) => ({ e, p: line.at(m + e * 70.7) }));
   for (const q of ends) q.s = P.project(q.p.x, q.p.z).s;
@@ -527,8 +557,82 @@ function stationFront(kit, line, m) {
   for (const y of [-5.9, -2.3, -0.95]) b.box(19.6, 0.07, 0.54, '#a9aaa7', 0, y, 0);
   for (const x of [-4.9, 0, 4.9]) b.box(0.07, 6.4, 0.54, '#a9aaa7', x, -4.1, 0);
   kit.chunk(b.build().applyMatrix4(at), kit.mat.trim, s - 420, s + 160, { cast: true });
-  const board = textPanel(1024, 150, { bg: '#d9d9d5', items: [{ text: 'আইটি সেন্টার', bengali: true, size: 88, x: 0.27, max: 0.44, color: '#3a2f33' }, { text: 'IT CENTRE', size: 84, x: 0.76, y: 0.54, max: 0.4, color: '#3a2f33' }] });
+  const board = textPanel(1024, 150, { bg: '#d9d9d5', items: [{ text: bn, bengali: true, size: 88, x: 0.27, max: 0.44, color: '#3a2f33' }, { text: en, size: 84, x: 0.76, y: 0.54, max: 0.4, color: '#3a2f33' }] });
   kit.chunk(new THREE.PlaneGeometry(13, 1.9).translate(0, -4.1, 0.3).applyMatrix4(at), kit.signMaterial(board, { boost: 0.7 }), s - 420, s + 160, { receive: false });
+}
+
+/** Plain white walls with small square windows along the concourse, salmon where the stairs come up. */
+function stationWalls(kit, line, m) {
+  const { P } = kit.track;
+  for (let d = -65; d <= 65; d += 10) {
+    const p = line.at(Math.min(line.length - 1, Math.max(0, m + d)));
+    const s = P.project(p.x, p.z).s;
+    const at = M().makeRotationY(p.heading).setPosition(p.x, p.y, p.z);
+    const b = new GeoBuilder();
+    for (const e of [-1, 1]) {
+      const warm = Math.abs(d) > 40;
+      b.box(0.16, 6.7, 10.06, '#e9e8e4', e * 9.58, -3.55, 0);
+      if (warm) b.box(0.06, 2.9, 10.06, '#dfa07c', e * 9.67, -3.6, 0);
+      b.box(0.1, 0.12, 10.06, '#b9b8b3', e * 9.68, -6.75, 0);
+      b.box(0.06, 0.05, 10.06, '#c4c3be', e * 9.67, -1.75, 0);
+      for (const z of [-2.5, 2.5]) {
+        b.box(0.1, 1.7, 1.9, '#f3f2ee', e * 9.68, -3.5, z);
+        b.box(0.12, 1.5, 1.7, '#4b555a', e * 9.69, -3.5, z);
+        b.box(0.14, 1.5, 0.07, '#d9dad6', e * 9.69, -3.5, z);
+        b.box(0.14, 0.07, 1.7, '#d9dad6', e * 9.69, -3.5, z);
+      }
+    }
+    kit.chunk(b.build().applyMatrix4(at), kit.mat.trim, s - 300, s + 200, { cast: false });
+  }
+}
+
+/** Brown gateway of the office tower: two pillars, a deep beam with the name standing on it, a green sliding gate and a tiled drive. */
+function towerGate(kit, s) {
+  const g = facing(kit, s, 'left', 6.4, { reach: 200 });
+  const b = g.on('trim');
+  const p = g.on('paint');
+  for (const x of [-6, 6]) {
+    b.box(0.9, 7, 0.9, '#8f4a35', x, 3.5, 0);
+    for (const y of [1.2, 2.6, 4, 5.4]) b.box(0.94, 0.06, 0.94, '#6f3a2a', x, y, 0);
+  }
+  b.box(13.8, 0.75, 1.1, '#7d5238', 0, 6.9, 0);
+  b.box(0.8, 3, 0.8, '#8f4a35', 1.8, 1.5, 0.3);
+  g.sign(textPanel(128, 128, { bg: '#1d1e20', items: [{ text: 'GATE', size: 38, y: 0.32 }, { text: '3', size: 60, y: 0.7 }] }), 0.6, 0.6, 1.8, 2.2, 0.72);
+  const name = painted(1024, 160, (c, w, h) => {
+    letters(c, 'Wabel', 170, w * 0.27, h * 0.54, '#2b2b5c', { max: w * 0.5 });
+    letters(c, 'TOWER-I', 112, w * 0.75, h * 0.6, '#55565c', { max: w * 0.44 });
+  });
+  picture(kit, g, name, 9.6, 1.5, 0, 8.05, 0.1, 0, { transparent: true });
+  // The gate pushed aside, bars stepped like a stair.
+  for (let i = 0; i < 6; i++) {
+    p.box(5 - i * 0.55, 0.07, 0.07, '#1f6f56', -3.6 + i * 0.27, 2.1 - i * 0.32, 0.3);
+    p.box(0.07, 2.1 - i * 0.32, 0.07, '#d8b04a', -1.1, (2.1 - i * 0.32) / 2, 0.3);
+    p.box(0.07, 2.1, 0.07, '#1c4d42', -6 + i * 0.95, 1.05, 0.3);
+  }
+  b.box(11, 0.08, 9, '#b39a8a', 0, 0.06, -4.4);
+  for (let x = -5; x < 5.4; x += 1.1) b.box(0.06, 0.09, 9, '#94796b', x, 0.07, -4.4);
+  // Porter's lodge with a tiled roof.
+  b.box(5, 3, 4, '#e6dfd0', 9.4, 1.5, -2.6);
+  b.box(5.8, 0.3, 4.8, '#8a4a38', 9.4, 3.15, -2.6);
+  g.on('facadeRing').box(3, 1.3, 0.08, '#3f4a4c', 9.4, 1.7, -0.55);
+  g.block(0, 0, 7);
+  g.block(9.4, -2.6, 3.4);
+  g.done();
+}
+
+/** Light blue sheets with the contractor's board, right at the edge of the road where the metro is being finished. */
+function metroHoarding(kit, strip, from, to) {
+  const art = new THREE.MeshStandardMaterial({ map: textPanel(768, 460, { bg: '#5aa6d8', items: [{ text: 'HAMMER SUPPLIERS & CO. LTD.', size: 44, y: 0.13, color: '#14264e' }, { text: 'City Metro Railway', size: 62, y: 0.4, color: '#a3231c' }, { text: 'Orange Line Works', size: 54, y: 0.58, color: '#a3231c' }, { text: 'METRO RAILWAY WORK IN PROGRESS', size: 38, y: 0.86, color: '#f4f8fa' }] }), roughness: 0.6 });
+  const b = new GeoBuilder();
+  strip.along(from, to, 'left', 0.75, 3, (on, k, s) => {
+    const p = on('paint');
+    p.box(3, 2.1, 0.05, k % 3 ? '#4f9ed3' : '#5aa9da', 0, 1.05, 0, (((k * 7) % 5) - 2) * 0.012);
+    for (const x of [-1.45, 1.45]) p.box(0.07, 2.3, 0.09, '#6e7a80', x, 1.15, -0.04);
+    p.box(2.96, 0.1, 0.06, '#3f9a5d', 0, 1.78, 0.01);
+    const m = kit.matrix(s, -kit.track.half - 0.75, { y: PATH, yaw: -Math.PI / 2 });
+    b.add(new THREE.PlaneGeometry(2.7, 1.62).translate(0, 1.02, 0.045), '#ffffff', m);
+  }, { y: PATH, clear: 0 });
+  if (!b.empty) kit.chunk(b.build(), art, from - 160, to + 60, { receive: false });
 }
 
 /** White fins of rising height on a dark plinth, set up on the verge before the station. */
@@ -580,9 +684,12 @@ export function saltLakeMetro(kit, { metro, stations, line2, stations2 }) {
   const on = metro.findIndex((p) => p[0] < -3530);
   let skipped = 0;
   for (let i = 1; i <= on; i++) skipped += Math.hypot(metro[i][0] - metro[i - 1][0], metro[i][1] - metro[i - 1][1]);
-  const orange = kit.viaduct(metro.slice(on), { stations: stations.map((q) => ({ ...q, m: q.m - skipped })), face: sheet('#a5abad'), pier: 'pier_cap' });
-  stationFront(kit, orange, stations[0].m - skipped);
-  const green = kit.viaduct(line2, { stations: stations2, face: sheet('#3c76b4'), pier: 'pier_cap' });
+  const orange = kit.viaduct(metro.slice(on), { stations: stations.map((q) => ({ ...q, m: q.m - skipped })), face: ribbed(), pier: 'pier_cap' });
+  stationFront(kit, orange, stations[0].m - skipped, 'আইটি সেন্টার', 'IT CENTRE');
+  stationFront(kit, orange, stations[1].m - skipped, 'নলবন', 'NALBON');
+  for (const q of stations) stationWalls(kit, orange, q.m - skipped);
+  const green = kit.viaduct(line2, { stations: stations2, face: ribbed(), pier: 'pier_cap' });
+  for (const q of stations2) stationWalls(kit, green, q.m);
   return { orange, green };
 }
 
@@ -758,16 +865,16 @@ function flyoverTrim(kit, strip) {
 }
 
 /** The curved offices beside the flyover: garden, lattice pergola and the glass tower with brown bands. */
-function campus(kit, strip, from, to) {
+function campus(kit, strip, from, to, clear) {
   // The road is up on the flyover here, so the fence cannot use the footpath frame.
   const { P, half } = kit.track;
-  for (let s = from; s < to; s += 3) {
+  for (let s = from; s < to; s += s < clear ? 3.4 : 3) {
     const p = P.at(s, -half - 17);
     if (kit.onStreet(p.x, p.z) || kit.isBlocked(p.x, p.z, 0.4)) continue;
     const m = kit.matrix(s, -half - 17, { y: GROUND_Y, yaw: -Math.PI / 2 });
-    WALLS.iron[1]((mat) => strip.pen(mat, s, m));
+    WALLS[s < clear ? 'blueWhite' : 'iron'][1]((mat) => strip.pen(mat, s, m));
   }
-  const g = facing(kit, (from + to) / 2 + 12, 'left', 27, { reach: 260 });
+  const g = facing(kit, (clear + to) / 2 + 12, 'left', 27, { reach: 260 });
   const b = g.on('trim');
   for (let x = -15; x <= 15; x += 5) for (const z of [-2.4, 2.4]) b.box(0.4, 3.4, 0.4, '#e9e3d2', x, 1.7, z);
   for (const z of [-2.4, 2.4]) b.box(32, 0.3, 0.34, '#e9e3d2', 0, 3.5, z);
@@ -1106,6 +1213,21 @@ function watchPost(kit, s, lat) {
   g.done();
 }
 
+/** Grey guard tower at the corner of a wall: two storeys, slit windows and a pitched roof. */
+function guardTower(kit, s, lat) {
+  const g = facing(kit, s, 'left', lat);
+  const b = g.on('trim');
+  b.box(3, 5.8, 3, '#a9adaf', 0, 2.9, 0);
+  b.box(3.2, 0.16, 3.2, '#7d8387', 0, 3, 0);
+  for (const y of [1.9, 4.4]) for (const e of [-0.7, 0.7]) {
+    b.box(0.22, 1, 0.06, '#23282b', e, y, 1.5);
+    for (const x of [-1.5, 1.5]) b.box(0.06, 1, 0.22, '#23282b', x, y, e);
+  }
+  b.add(new THREE.ConeGeometry(2.5, 1.5, 4).rotateY(Math.PI / 4).translate(0, 6.55, 0), '#5d666c');
+  g.block(0, 0, 2.4);
+  g.done();
+}
+
 /** Slim white posts with three globes, along the grassland. */
 function globeLamps(kit, strip, from, to) {
   strip.along(from, to, 'left', 5.8, 22, (on) => {
@@ -1131,6 +1253,7 @@ export function saltLake(kit, map, { orange }) {
   const over = track.P.at(at(6078), 2);
   trussSpan(kit, orange, over.x, over.z);
   sectorShops(kit, at(6112));
+  towerGate(kit, at(6186));
   worksGate(kit, at(6262));
   residentsGate(kit, at(6284));
   wall(strip, 'garden', at(6140), at(6214), 'left', 6);
@@ -1139,7 +1262,10 @@ export function saltLake(kit, map, { orange }) {
   wall(strip, 'mural', at(6276), at(6336), 'left', 6);
   wall(strip, 'pink', at(6296), at(6420), 'right', 6);
   wall(strip, 'stone', at(6338), at(6440), 'left', 6);
-  wall(strip, 'diamond', at(6444), at(6522), 'left', 6);
+  wall(strip, 'diamond', at(6444), at(6548), 'left', 6);
+  guardTower(kit, at(6553), 8.4);
+  const clear = track.P.at(at(6534), -half - 3.75); // nobody sells tea in front of this wall
+  kit.block(clear.x, clear.z, 0.6);
   wall(strip, 'pink', at(6424), at(6500), 'right', 6);
   // Trees in round planters painted navy.
   for (let s = at(6345); s < at(6440); s += 12) {
@@ -1176,9 +1302,10 @@ export function saltLake(kit, map, { orange }) {
   twinStations(kit, strip, at(map.beyond.stations[0].s), at(map.beyond.stations2[0].s));
 
   flyoverTrim(kit, strip);
-  campus(kit, strip, at(7190), at(7440));
+  campus(kit, strip, at(7066), at(7440), at(7190));
   // Off the flyover: grassland behind an old wall, then the line swings over the road.
-  wall(strip, 'brick', at(7470), at(7860), 'left', 7);
+  wall(strip, 'brick', at(7470), at(7770), 'left', 7);
+  wall(strip, 'brick', at(7772), at(7888), 'left', 19.5);
   globeLamps(kit, strip, at(7690), at(7860));
   watchPost(kit, at(7772), 10);
   clockPost(kit, at(7812), beyond(kit, at(7812), 'right', 2.6));
@@ -1189,7 +1316,7 @@ export function saltLake(kit, map, { orange }) {
   }
   kit.lampSpots.sort((a, b) => a.s - b.s);
 
-  wall(strip, 'pink', at(7905), at(8268), 'left', 25);
+  wall(strip, 'weathered', at(7905), at(8268), 'left', 19);
   barricades(strip, [[at(7893), -half + 0.7, 0.3], [at(7899), -half + 0.8, -0.2], [at(7928), half - 0.8, 0.15], [at(8096), -half + 0.7, -0.25], [at(8140), half - 0.8, 0.2]]);
   pumpHouse(kit, at(7992), blue, { lat: 8 });
   fairyLights(kit, strip, at(7960), at(8040));
@@ -1201,6 +1328,7 @@ export function saltLake(kit, map, { orange }) {
   parkGate(kit, at(map.finishS));
   rides(kit, at(map.finishS) + 60);
   globe(kit, at(map.finishS) - 14);
+  dividerPosts(kit, strip, at(6812), at(6872));
   dividerPosts(kit, strip, at(map.finishS) - 66, at(map.finishS) + 84);
   // Brick and cream ticket office of the lake, after the entrance.
   const g = facing(kit, at(8690), 'left', 27);
@@ -1226,9 +1354,9 @@ export function saltLakeGreen(kit, map) {
   for (const [path, sign] of [[P, 1], [O, -1]]) kit.mesh(sweep(path, clipped.map(([l, h]) => [l + sign * (half + 1.25), h]), { vScale: 2.6, uScale: 2.6, skip: bare, mirror: sign < 0, lampS: P.s }), kit.mat.hedge, { cast: true });
   // A lower one close behind the kerb, broken here and there, where the verge is planted.
   const low = [[-0.4, 0.12], [-0.36, 0.55], [-0.24, 0.62], [0.24, 0.62], [0.36, 0.55], [0.4, 0.12]];
-  kit.mesh(sweep(P, low.map(([l, h]) => [l - half - 1.15, h]), { vScale: 2.6, uScale: 2.6, skip: (i) => kit.openL(i) || !((P.s[i] > at(7900) && P.s[i] < at(8190)) || P.s[i] > at(8540)) || (P.s[i] | 0) % 46 < 9, lampS: P.s }), kit.mat.hedge, { cast: true });
+  kit.mesh(sweep(P, low.map(([l, h]) => [l - half - 1.15, h]), { vScale: 2.6, uScale: 2.6, skip: (i) => kit.openL(i) || !((P.s[i] > at(7900) && P.s[i] < at(8132)) || P.s[i] > at(8540)) || (P.s[i] | 0) % 46 < 9, lampS: P.s }), kit.mat.hedge, { cast: true });
   // And the strip between the road and the slip road beside the park.
-  kit.mesh(sweep(P, clipped.map(([l, h]) => [l - half - 4.4, h]), { vScale: 2.6, uScale: 2.6, skip: (i) => P.s[i] < at(7700) || P.y[i] > 0.12 || kit.openL(i) || (P.s[i] > at(8190) && P.s[i] < at(8430)) || (P.s[i] > at(8470) && P.s[i] < at(8520)), lampS: P.s }), kit.mat.hedge, { cast: true });
+  kit.mesh(sweep(P, clipped.map(([l, h]) => [l - half - 4.4, h]), { vScale: 2.6, uScale: 2.6, skip: (i) => P.s[i] < at(7700) || P.y[i] > 0.12 || kit.openL(i) || (P.s[i] > at(8132) && P.s[i] < at(8430)) || (P.s[i] > at(8470) && P.s[i] < at(8520)), lampS: P.s }), kit.mat.hedge, { cast: true });
 
   const canal = ['coconut', 'coconut', 'rain_tree', 'date_palm', 'neem', 'royal_palm', 'banana', 'kadam'];
   const avenue = (a, b, side, lat, every, kinds, scale = [0.8, 1.05]) => kit.avenue({ from: at(a), to: Math.min(L - 8, at(b)), every, side, lat, kinds, scale });
@@ -1239,7 +1367,9 @@ export function saltLakeGreen(kit, map) {
   avenue(6650, 6826, 'left', 3.6, 15, ['small_tree', 'neem', 'kadam']);
   avenue(7690, 7900, 'left', 3.5, 13, ['royal_palm', 'date_palm']);
   avenue(7700, 8190, 'right', 3.6, 11, ['coconut', 'date_palm', 'neem', 'coconut']);
-  avenue(7900, 8190, 'left', 2.9, 8.5, ['royal_palm', 'royal_palm', 'date_palm', 'small_tree', 'royal_palm', 'debdaru'], [0.75, 1.05]);
+  avenue(8136, 8200, 'left', 2.6, 11, ['rain_tree', 'neem', 'rain_tree2', 'royal_palm'], [0.8, 1]);
+  avenue(6552, 7050, 'right', 3.4, 7, ['coconut', 'coconut', 'royal_palm', 'coconut'], [0.95, 1.25]);
+  avenue(7900, 8130, 'left', 2.9, 8.5, ['royal_palm', 'royal_palm', 'date_palm', 'small_tree', 'royal_palm', 'debdaru'], [0.75, 1.05]);
   avenue(8350, 8820, 'right', 3.6, 6.5, ['royal_palm', 'debdaru', 'royal_palm'], [0.75, 0.95]);
   avenue(8540, 8820, 'left', 2.9, 11, ['neem', 'small_tree', 'date_palm', 'rain_tree2'], [0.6, 0.85]);
 
@@ -1260,6 +1390,12 @@ export function saltLakeGreen(kit, map) {
     const p = P.at(at(ref), -half - 8.6);
     kit.place(`parked_${kind}`, p.x, kit.streetY(p.x, p.z), p.z, p.heading + 0.02 * ((i % 3) - 1), at(ref));
   });
+
+  // The bank of the canal is a grove of tall palms, thick enough to hide the far shore.
+  kit.scatter({ from: at(6500), to: at(7050), count: 520, side: 'right', near: 8, far: 36, kinds: ['coconut', 'coconut', 'royal_palm', 'coconut', 'kadam', 'rain_tree'], scale: [1, 1.45] });
+  kit.scatter({ from: at(7700), to: L - 6, count: 430, side: 'right', near: 5.2, far: 16, kinds: ['coconut', 'coconut', 'royal_palm', 'coconut', 'neem', 'banana'], scale: [0.95, 1.4] });
+  // Old trees leaning over the wall along the slip road.
+  for (const [a, b] of [[7690, 7892], [7905, 8280]]) kit.scatter({ from: at(a), to: at(b), count: Math.round((b - a) * 0.5), side: 'left', near: 20.6, far: 31, kinds: ['rain_tree', 'neem', 'royal_palm', 'rain_tree2', 'kadam', 'coconut'], scale: [0.95, 1.3] });
 
   // Median: bare grass with a few bushes at first, columns of debdaru and palms by the park.
   const row = (a, b, every, kinds, scale) => {
