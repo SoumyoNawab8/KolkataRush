@@ -264,6 +264,14 @@ export class Effects {
     }
   }
 
+  /** Moves the nitro's flames to the exhausts of a design. Electric cars have a glow only. */
+  fit({ pipes, spec, electric }) {
+    this.electric = !!electric;
+    const [x, y] = pipes.reduce(([a, b], [c, d]) => [a + c / pipes.length, b + d / pipes.length], [0, 0]);
+    this.flames.forEach((f, i) => f.position.set(i ? x : -x, y, spec.rear - 0.14));
+    this.glow.position.set(0, electric ? 0.4 : y + 0.06, spec.rear - 0.4);
+  }
+
   /** Flames and a column of black smoke over a burning car. size: 0..1. */
   burn(dt, x, y, z, size, own) {
     own.flame = (own.flame || 0) + dt * (14 + size * 62);
@@ -338,7 +346,7 @@ export class Effects {
 
     this.power += ((phys.nitroOn ? 1 : 0) - this.power) * Math.min(1, dt * 14);
     const on = this.power > 0.02;
-    for (const f of this.flames) f.visible = on;
+    for (const f of this.flames) f.visible = on && !this.electric;
     this.flame.uniforms.time.value = time % 100;
     this.flame.uniforms.power.value = this.power;
     this.glow.visible = on;

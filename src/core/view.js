@@ -259,6 +259,19 @@ export class View {
     this.#prepare();
   }
 
+  /** Builds the shaders of things that are not seen yet. Resolves when they can be shown without a stop. */
+  ready(things) {
+    if (!things.length) return Promise.resolve();
+    const r = this.renderer;
+    const built = [];
+    for (const target of this.post ? [this.post.sceneRT] : [null, this.glass]) {
+      r.setRenderTarget(target);
+      for (const o of things) built.push(r.compileAsync(o, this.camera, this.scene));
+    }
+    r.setRenderTarget(null);
+    return Promise.race([Promise.all(built), new Promise((done) => setTimeout(done, 6000))]);
+  }
+
   /** Builds the shaders of the new tier beside the game. Built while drawing, they would stop everything for seconds. */
   #prepare() {
     if (!this.last) return; // still loading, and warm() is to come

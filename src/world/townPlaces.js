@@ -3,10 +3,10 @@
 // half-built block, and the garden corner by Biswa Bangla Gate. Names of companies are invented or left out.
 
 import * as THREE from 'three';
-import { GeoBuilder } from './geometry.js';
+import { GeoBuilder, sweep } from './geometry.js';
 import { textPanel } from './textures.js';
 import { GROUND_Y } from './kit.js';
-import { Site, panel } from './places.js';
+import { Site, panel, prism } from './places.js';
 
 /** Building site at a point of the map. turn: 0 has local +z towards the road; 'along' has +z in the driving direction. */
 function siteAt(kit, x, z, { turn = 0, reach = 200, y = GROUND_Y } = {}) {
@@ -288,6 +288,162 @@ function clockTower(kit, x, z) {
   }
   g.block(0, 0, 7);
   g.done();
+}
+
+/** Where the road crosses the canal: low parapets in blue and stone-coloured blocks with a rail on blue posts, along all four edges. */
+export function canalBridge(kit, from, to) {
+  const { P, O, half } = kit.track;
+  const b = new GeoBuilder();
+  const step = 1.45;
+  const [blue, stone, rail] = ['#3a4c86', '#bdb196', '#b8b3a4'];
+  // The other carriageway is a little longer or shorter; its points lie as far apart as the samples do.
+  const across = (s) => {
+    const i = Math.min(P.n - 2, P.indexAt(s));
+    return O.s[i] + ((s - P.s[i]) * (O.s[i + 1] - O.s[i])) / (P.s[i + 1] - P.s[i]);
+  };
+  for (const [path, lat] of [[P, -half - 0.62], [P, half + 0.5], [O, -half - 0.5], [O, half + 0.62]]) {
+    let k = 0;
+    for (let s = from; s < to; s += step, k++) {
+      const p = path.at(path === O ? across(s) : s, lat);
+      const m = new THREE.Matrix4().makeRotationY(p.heading).setPosition(p.x, p.y, p.z);
+      const put = (w, h, l, color, y, z = 0) => b.add(new THREE.BoxGeometry(w, h, l), color, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, z)));
+      put(0.42, 0.72, step + 0.03, k % 2 ? blue : stone, 0.36);
+      put(0.17, 0.17, step + 0.01, rail, 1.02);
+      if (k % 2) put(0.24, 0.5, 0.26, blue, 0.95);
+    }
+  }
+  kit.chunk(b.build(), kit.mat.trim, from - 260, to + 260, { cast: true });
+  for (let s = from; s < to; s += 3) for (const [path, sign] of [[P, -1], [O, 1]]) {
+    const p = path.at(path === O ? O.s[P.indexAt(s)] : s, sign * (half + 4));
+    kit.block(p.x, p.z, 2.4);
+  }
+}
+
+/** Park across from the gate: a grass mound with pale concrete stools and flower beds on it, behind a dark palisade on a low wall. */
+export function moundGarden(kit, s, lat, fence) {
+  const { P } = kit.track;
+  const { rng } = kit;
+  const c = P.at(s, lat);
+  const [R, H] = [15, 3.5];
+  const high = (r) => H * (0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, r / R))) ** 0.8;
+  const g = new THREE.RingGeometry(0.01, R, 40, 12).rotateX(-Math.PI / 2);
+  const a = g.attributes.position;
+  for (let i = 0; i < a.count; i++) {
+    a.setY(i, high(Math.hypot(a.getX(i), a.getZ(i))) - 0.05);
+    g.attributes.uv.setXY(i, a.getX(i) / 6, a.getZ(i) / 6);
+  }
+  g.computeVertexNormals();
+  kit.chunk(g.translate(c.x, GROUND_Y, c.z), kit.mat.grass, s - 260, s + 260);
+  const b = new GeoBuilder();
+  for (let i = 0; i < 17; i++) {
+    const [t, r] = [i * 2.4, 2.5 + ((i * 5.3) % 10)];
+    const [x, z] = [c.x + Math.sin(t) * r, c.z + Math.cos(t) * r];
+    b.add(new THREE.CylinderGeometry(0.36, 0.56, 1.25, 4).rotateY(t).translate(x, GROUND_Y + high(r) + 0.55, z), '#dcdad2');
+    for (let k = 0; k < 3; k++) kit.place(rng() < 0.3 ? 'flower_shrub' : 'shrub', x + rng.range(-2, 2), GROUND_Y + high(r) - 0.15, z + rng.range(-2, 2), rng() * 6.28, s, rng.range(0.35, 0.6));
+  }
+  kit.block(c.x, c.z, R);
+  const [from, to, line] = fence;
+  for (let q = from; q < to; q += 0.24) {
+    const p = P.at(q, line);
+    const m = new THREE.Matrix4().makeRotationY(p.heading).setPosition(p.x, GROUND_Y, p.z);
+    b.add(new THREE.BoxGeometry(0.05, 1.35, 0.1), '#37342c', m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 1.15, 0)));
+    const k = Math.round((q - from) / 0.24);
+    if (k % 10 === 0) {
+      const l = Math.min(2.41, to - q);
+      b.add(new THREE.BoxGeometry(0.3, 0.55, l), '#b9c6c6', m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.24, l / 2)));
+      for (const y of [0.75, 1.6]) b.add(new THREE.BoxGeometry(0.04, 0.05, l), '#37342c', m.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, l / 2)));
+      kit.block(p.x, p.z, 1.4);
+    }
+  }
+  kit.chunk(b.build(), kit.mat.trim, s - 220, s + 220, { cast: true });
+}
+
+/** Cream hall with a tilted sheet roof and green squares on its walls, half hidden by creepers, at the foot of the gate. */
+export function gateHall(kit, s, lat) {
+  const g = new Site(kit, s, lat, { yaw: lat > 0 ? Math.PI / 2 : -Math.PI / 2, reach: 210 });
+  const b = g.on('trim');
+  const [W, D, lo, hi] = [15, 9, 5.2, 6.9];
+  const [cream, green, roof] = ['#ddd6bd', '#7f9a3a', '#6d6a60'];
+  b.add(prism([[-W / 2, -D / 2], [W / 2, -D / 2], [W / 2, D / 2], [-W / 2, D / 2]], 0, [lo, hi, hi, lo]), cream);
+  b.box(Math.hypot(W + 1.6, hi - lo), 0.18, D + 1.8, roof, 0, (lo + hi) / 2 + 0.12, 0, 0, 0, Math.atan2(hi - lo, W));
+  for (let i = -8; i <= 8; i++) b.box(0.07, 0.07, D + 1.84, '#57544c', i * 0.95, (lo + hi) / 2 + 0.24 + (i * 0.95 * (hi - lo)) / W, 0);
+  b.box(W + 0.1, 0.22, D + 0.1, green, 0, 3.1, 0);
+  for (const x of [-5.6, -1, 5.4]) {
+    for (const [r, t] of [[1.9, 0.16], [1.1, 0.14]]) for (const e of [-1, 1]) {
+      b.box(r, t, 0.06, green, x, 1.5 + (e * r) / 2, D / 2 + 0.03);
+      b.box(t, r, 0.06, green, x + (e * r) / 2, 1.5, D / 2 + 0.03);
+    }
+  }
+  for (const x of [-3.3, 2.2]) {
+    g.on('facadeRing').box(1.9, 1.7, 0.1, '#3e4a48', x, 1.6, D / 2 + 0.02);
+    b.box(2.2, 0.12, 0.3, '#efeadb', x, 2.55, D / 2 + 0.12);
+  }
+  b.box(0.9, 0.62, 0.4, '#d9d9d4', -4.4, 3.9, D / 2 + 0.2);
+  for (let i = 0; i < 9; i++) {
+    const p = g.world(3.2 + (i % 3) * 1.6, 0, D / 2 + 0.7);
+    kit.place('shrub', p.x, GROUND_Y + Math.floor(i / 3) * 1.25, p.z, i, s, 0.75);
+  }
+  g.block(0, 0, 8.6);
+  g.done();
+}
+
+/**
+ * Land cleared for building across the road: bare earth right up to the footpath, a sandy track where the service road will be,
+ * heaps of soil and stacks of paving blocks. Nothing is planted on it.
+ */
+export function clearedGround(kit, from, to, depth = 92) {
+  const { O, P, half } = kit.track;
+  const { rng } = kit;
+  const near = half + 6.2;
+  const shut = (i) => P.s[i] < from || P.s[i] > to || kit.openR(i);
+  // Its edges run down into the ordinary ground, also beside the streets that cross it.
+  const room = new Float32Array(P.n);
+  for (let i = 1; i < P.n; i++) room[i] = shut(i) ? 0 : room[i - 1] + P.s[i] - P.s[i - 1];
+  for (let i = P.n - 2; i >= 0; i--) room[i] = shut(i) ? 0 : Math.min(room[i], room[i + 1] + P.s[i + 1] - P.s[i]);
+  const top = (i) => GROUND_Y - 0.06 + 0.56 * Math.min(1, room[i] / 9);
+  const profile = (i) => [[near - 1.1, top(i) - 0.02], [near + 6, top(i)], [near + 26, top(i) + 0.03], [half + depth, top(i)], [half + depth + 7, GROUND_Y - 0.1]];
+  kit.mesh(sweep(O, profile, { vScale: 9, uScale: 9, skip: (i) => shut(i) || shut(Math.min(P.n - 1, i + 1)) }), kit.mat.dirt);
+  for (let s = from; s < to; s += 8) {
+    const i = P.indexAt(s);
+    if (shut(i)) continue;
+    for (const lat of [3.6, 10, 20, 30, 40, 50, 60, 70, 80]) {
+      const p = O.at(O.s[i], half + lat);
+      kit.block(p.x, p.z, lat < 5 ? 4 : 6.5);
+    }
+  }
+  const heaps = new GeoBuilder();
+  const soil = new GeoBuilder();
+  const lie = (s, lat, y = 0) => {
+    const i = P.indexAt(s);
+    const p = O.at(O.s[i], half + lat);
+    return room[i] > 12 && !kit.onStreet(p.x, p.z) ? new THREE.Matrix4().makeRotationY(p.heading + rng.range(-0.3, 0.3)).setPosition(p.x, (lat < 6 ? 0.2 : top(i)) + y, p.z) : null;
+  };
+  for (let k = 0; k < 80; k++) {
+    const m = lie(rng.range(from, to), rng.range(17, 62));
+    if (!m) continue;
+    const r = rng.range(0.6, 2.6);
+    const g = new THREE.SphereGeometry(r, 26, 13);
+    const a = g.attributes.position;
+    for (let j = 0; j < a.count; j++) {
+      const [x, y, z] = [a.getX(j) / r, a.getY(j) / r, a.getZ(j) / r];
+      const n = 1 + 0.17 * Math.sin(x * 3.1 + k) * Math.cos(z * 4.3 + k * 2) + 0.07 * Math.sin(x * 11 + k) * Math.sin(z * 9 + y * 7);
+      // Steep in the middle, running out flat at the foot.
+      a.setXYZ(j, x * r * n * 1.7, Math.max(0, y) ** 1.8 * r * n * 0.46 - 0.03, z * r * n * 1.15);
+    }
+    g.computeVertexNormals();
+    soil.add(g, '#ffffff', m);
+  }
+  // Paving blocks waiting beside the footpath, some courses already taken away.
+  for (let k = 0; k < 9; k++) {
+    const m = lie(from + ((k + 0.5) * (to - from)) / 9 + rng.range(-9, 9), rng.range(3.2, 4.6));
+    if (!m) continue;
+    const long = rng.int(5, 9);
+    for (let c = 0; c < 5; c++) for (let j = 0; j < long - (c > 2 ? c : 0); j++) for (const z of [-0.23, 0, 0.23]) {
+      heaps.add(new THREE.BoxGeometry(0.215, 0.095, 0.215), rng.pick(['#9b8f7f', '#a89b88', '#8b8071', '#b0a28d']), m.clone().multiply(new THREE.Matrix4().makeTranslation(z + rng.range(-0.012, 0.012), 0.05 + c * 0.1, (j - long / 2) * 0.225 + (c % 2) * 0.1)));
+    }
+  }
+  kit.chunk(heaps.build(), kit.mat.trim, from - 260, to + 260);
+  kit.chunk(soil.build(), kit.mat.dirt, from - 300, to + 300);
 }
 
 /** City Square: the paved court with its clock tower, big standing letters, painted boards on the railing, a painted street gate and the cycle dock. */

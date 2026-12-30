@@ -8,7 +8,7 @@
 import { SEEN, UNMAPPED, UNMAPPED_AT } from './data/street-view.js';
 import { biswaBanglaGate, ecoParkGate, finishArch, startGantry, technopolis } from '../world/landmarks.js';
 import { conventionCentre, frameOffice, hoardings, metroWorks, nazrulTirtha, overDeck, powerLine, ribbonOffice, siteFence, skywalk, steelFlyover, streetSigns } from '../world/places.js';
-import { citySquare, concreteFrame, cornerDrum, estateGate, fillingStation, gateGarden, pierOffice, policeCabin, rainbowFence, subwayPorch, vivekaTirtha, wayPylon } from '../world/townPlaces.js';
+import { canalBridge, citySquare, clearedGround, concreteFrame, cornerDrum, estateGate, fillingStation, gateGarden, gateHall, moundGarden, pierOffice, policeCabin, rainbowFence, subwayPorch, vivekaTirtha, wayPylon } from '../world/townPlaces.js';
 import { roadWear } from '../world/roadWear.js';
 import { streetLife } from '../world/streetLife.js';
 import { GROUND_Y } from '../world/kit.js';
@@ -75,7 +75,7 @@ export default {
     const yellow = (s) => [[2600, 2640], [2925, 2960], [4040, 4100], [4500, 4560], [4600, 4660], [4860, 4900]].some(([a, b]) => s > at(a) && s < at(b));
 
     kit.ground();
-    kit.road({ openings: { L: list(map.opens.L), R: list(map.opens.R) }, medianFence: (s) => s > gate, medianRail: (s) => s < at(5340), yellow, cream: (s) => s > at(2790) && s < at(3080) });
+    kit.road({ openings: { L: list(map.opens.L), R: list(map.opens.R) }, medianFence: (s) => s > gate, medianRail: (s) => s < at(5340), farRail: (s) => (s > at(2990) && s < at(3440)) || (s > at(3570) && s < at(5030)), bridge: (s) => s > at(1816) && s < at(1888), yellow, cream: (s) => s > at(2790) && s < at(3080) });
     kit.streets(map.roads);
     kit.water(map.water, map.canals);
 
@@ -97,6 +97,7 @@ export default {
 
     vivekaTirtha(kit, 78, -1623);
     concreteFrame(kit, 183, -876);
+    concreteFrame(kit, -494.5, -324, { w: 15, d: 13, floors: 10 }); // behind the trees across from CB Block
     cornerDrum(kit, 337, -698);
     pierOffice(kit, -1641, -409);
     estateGate(kit, -2158, -359.5);
@@ -104,6 +105,9 @@ export default {
     policeCabin(kit, 235, -648);
     gateGarden(kit, [62, -93], [54, -101], [at(2318), at(2388), -track.half - 11]);
     wayPylon(kit, -280, -83);
+    canalBridge(kit, at(1818), at(1886));
+    moundGarden(kit, at(2590), -46, [at(2558), at(2602), -27.5]);
+    gateHall(kit, at(2511), -21);
     const cycles = citySquare(kit, { tower: [-1323, -330], letters: [-1433, -316], gate: [-1303, -297], dock: [-1326, -295], boards: [at(3812), at(3972), 46] });
     fillingStation(kit, -1598, -351);
     rainbowFence(kit, at(4300), at(4386), 45);
@@ -143,8 +147,8 @@ export default {
     }
     // Bus stops of OpenStreetMap, and the ones that only Google Maps shows.
     for (const [s, side] of map.stops) if (s > 60) kit.busStop(at(s), side === 'L' ? 'left' : 'right');
-    for (const s of [642, 789, 1177, 1833, 2558, 3567, 5782]) kit.busStop(at(s), 'left');
-    for (const s of [1220, 2520, 2947, 3443, 5700]) kit.busStop(at(s), 'right');
+    for (const s of [642, 789, 1177, 1806, 2558, 3567, 5782]) kit.busStop(at(s), 'left');
+    for (const s of [2520, 2947, 3443, 5700]) kit.busStop(at(s), 'right');
     kit.inst.add('bus_shelter', kit.matrix(at(3734), 43.6, { y: GROUND_Y + 0.12, yaw: Math.PI / 2 }), at(3734)); // on the service road, below the flyover
     kit.highwaySign(at(880), [
       { bn: 'বিশ্ব বাংলা গেট', en: 'Biswa Bangla Gate', arrow: 'up' },
@@ -205,6 +209,7 @@ export default {
     for (const on of UNMAPPED_AT) extra.push(Object.assign([0, 0, 0, on[0] * 10, on[1] * 10], { s: track.P.project(on[0], on[1]).s, look: { on: [on] } }));
     kit.footprints([...map.buildings, ...extra], { signs: ROOFTOP_NAMES.length });
     kit.distant(map.far);
+    clearedGround(kit, at(950), at(1318));
 
     streetLife(kit, 20, L - 40);
     for (const [p, dock] of cycles) kit.place('bicycle', p.x, p.y, p.z, dock.yaw, dock.s);
@@ -233,12 +238,21 @@ export default {
     kit.avenue({ from: 10, to: at(1200), every: 12, side: 'right', lat: 3.6, kinds: ['royal_palm', 'royal_palm', 'rain_tree2', 'kadam', 'rain_tree'], scale: [0.8, 1.05] });
     kit.avenue({ from: at(1200), to: gate - 90, every: 13, side: 'right', lat: 3.5, kinds: ['kadam', 'debdaru', 'chhatim', 'gulmohar', 'rain_tree'], scale: [0.75, 1] });
     kit.avenue({ from: at(1000), to: gate - 90, every: 13, side: 'left', lat: 3.5, kinds: ['debdaru', 'chhatim', 'rain_tree2', 'debdaru', 'neem'], scale: [0.75, 1] });
-    kit.avenue({ from: gate + 90, to: L - 30, every: 12, side: 'right', lat: 3.6, kinds: ['neem', 'kadam', 'rain_tree2', 'date_palm', 'gulmohar', 'chhatim'], scale: [0.75, 1.05] });
+    // Rows of palms stand behind the far railing in two places, mixed shade trees everywhere else.
+    const rows = [[at(4020), at(4120)], [at(4545), at(4725)]];
+    for (const [a, b] of [[gate + 90, rows[0][0]], [rows[0][1], rows[1][0]], [rows[1][1], L - 30]]) kit.avenue({ from: a, to: b, every: 12, side: 'right', lat: 3.6, kinds: ['neem', 'kadam', 'rain_tree2', 'date_palm', 'gulmohar', 'chhatim'], scale: [0.75, 1.05] });
+    for (const [a, b] of rows) kit.avenue({ from: a, to: b, every: 5.5, side: 'right', lat: 2.6, kinds: ['royal_palm'], scale: [0.7, 0.95], jitter: 0.5 });
+    kit.scatter({ from: at(4550), to: at(4730), count: 60, side: 'right', near: 5.5, far: 26, among: true, kinds: ['rain_tree', 'neem', 'kadam', 'royal_palm', 'shrub'], scale: [0.8, 1.15] });
     kit.avenue({ from: gate + 90, to: L - 30, every: 14, side: 'left', lat: 3.4, kinds: ['small_tree', 'kadam', 'date_palm'], scale: [0.75, 1] });
     kit.medianGarden(20, gate - 110, ['small_tree', 'debdaru', 'rain_tree', 'shrub', 'flower_shrub', 'royal_palm', 'shrub']);
     // New Town proper: tall shade trees down the middle.
     kit.medianGarden(gate + 120, L, ['neem', 'kadam', 'rain_tree2', 'shrub', 'small_tree', 'chhatim'], { every: 8, row: ['neem', 'kadam', 'chhatim', 'neem', 'small_tree'] });
     kit.medianFlowers(20, gate - 100);
+    // Scrubby bushes along the far kerb before the gate.
+    for (let s = at(1010); s < at(1800); s += 2.6) {
+      const i = track.P.indexAt(s);
+      if (!kit.openR(i) && track.P.y[i] < 0.12 && kit.rng() < 0.8) kit.inst.add('shrub', kit.matrix(track.O.s[i], half + 0.95, { path: track.O, y: 0.16, yaw: kit.rng() * 6.28, scale: kit.rng.range(0.32, 0.55) }), s);
+    }
     for (const side of ['left', 'right']) {
       kit.scatter({ from: 0, to: at(1050), count: 330, side, near: 7, far: 46, kinds: [...shade, 'coconut', 'shrub'] });
       kit.scatter({ from: at(1050), to: gate - 60, count: 210, side, near: 7, far: 40, kinds: [...shade, ...palms, 'shrub', 'flower_shrub'] });

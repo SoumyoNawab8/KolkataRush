@@ -34,6 +34,7 @@ export class CarPhysics {
     this.assist = 0.5;
     this.grip = 1; // of the road: 1 dry, less when wet
     this.gust = 0; // sideways push of the wind, m/s^2
+    this.tune = { power: 1, traction: 1, grip: 1, drag: 1 }; // how this car differs from TUNING
     this.reset(track.startS);
   }
 
@@ -55,7 +56,7 @@ export class CarPhysics {
 
   step(dt, input) {
     const T = TUNING;
-    const { prev } = this;
+    const { prev, tune } = this;
     prev.x = this.x;
     prev.z = this.z;
     prev.y = this.y;
@@ -97,7 +98,7 @@ export class CarPhysics {
     // Out of fuel the engine only coughs.
     const cut = (this.shift > 0 ? 0.25 : 1) * (this.fuel > 0 ? 1 : 0.4);
     if (vf >= -0.5) {
-      a += Math.min(T.traction * this.grip, (T.power * this.power) / Math.max(vf, 1)) * this.throttle * cut;
+      a += Math.min(T.traction * tune.traction * this.grip, (T.power * tune.power * this.power) / Math.max(vf, 1)) * this.throttle * cut;
       if (this.nitroOn) a += Math.min(7.5, T.nitroPower / Math.max(vf, 1));
     }
     this.braking = false;
@@ -111,7 +112,7 @@ export class CarPhysics {
       a -= Math.sign(vf) * Math.min(5.5, Math.abs(vf) * 3);
       this.braking = true;
     }
-    a -= Math.sign(vf) * (T.drag * vf * vf + (Math.abs(vf) > 0.2 ? T.roll : 0) + (input.gas ? 0 : 1.4 * Math.min(1, Math.abs(vf))));
+    a -= Math.sign(vf) * (T.drag * tune.drag * vf * vf + (Math.abs(vf) > 0.2 ? T.roll : 0) + (input.gas ? 0 : 1.4 * Math.min(1, Math.abs(vf))));
     a -= 9.8 * this.slope * 0.6;
     vf += a * dt;
     if (input.gas === 0 && input.brake === 0 && Math.abs(vf) < 0.25) vf = 0;
@@ -124,7 +125,7 @@ export class CarPhysics {
 
     // ---- yaw
     const dir = vf < -0.5 ? -1 : 1;
-    let yawMax = Math.min(Math.abs(vf) / T.minRadius, (T.grip * this.grip) / Math.max(v, 1), 2.4);
+    let yawMax = Math.min(Math.abs(vf) / T.minRadius, (T.grip * tune.grip * this.grip) / Math.max(v, 1), 2.4);
     if (this.braking && !this.handbrake) yawMax *= 1.12;
     let yawT = -this.steer * yawMax * dir;
     if (this.drifting) {
@@ -267,6 +268,11 @@ export class CarPhysics {
   give(side) {
     this.room = 1.75;
     this.roomSide = side;
+  }
+
+  /** tune: the ways in which a car is not like TUNING, from designs.js. */
+  fit(tune) {
+    this.tune = { power: 1, traction: 1, grip: 1, drag: 1, ...tune };
   }
 
   /** Smooth snapshot between the last two physics steps. */

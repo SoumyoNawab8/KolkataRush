@@ -1,5 +1,6 @@
-// The player's car: a mid-engined coupe with clear-coat paint, working lights, steered and
-// spinning wheels, and West Bengal number plates.
+// The player's car: any of the four in designs.js, with clear-coat paint, working lights, steered and spinning wheels,
+// bodywork that dents and parts that come off. The Jhor has the finest detail; the others share their shape and shader
+// with the cars the rivals drive (rivalModel.js). A car is built when it is first picked.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three';
@@ -9,44 +10,18 @@ import { textPanel } from '../world/textures.js';
 import { buildBody } from './bodywork.js';
 import { detailPaint, rest, wheelParts } from './carDetail.js';
 import { char, Panels } from './damage.js';
-
-export const PAINTS = [
-  { id: 'taxi', name: 'Taxi yellow', color: '#e3a800' },
-  { id: 'red', name: 'Tram red', color: '#b3140f' },
-  { id: 'blue', name: 'Kerb blue', color: '#0e4fb8' },
-  { id: 'white', name: 'Marble white', color: '#e9ebec' },
-  { id: 'green', name: 'Maidan green', color: '#0d5a3a' },
-];
+import { carById, paintsOf } from './designs.js';
+import { bodyOf, detailed, mirrorOf, plain, platesOf, trimOf, withRest } from './rivalModel.js';
 
 export const WHEEL = { radius: 0.345, front: 1.36, rear: -1.33, track: 0.86 };
 
-const SPEC = {
-  rear: -2.2,
-  front: 2.26,
-  inner: 0.64,
-  width: [[-2.2, 0.8], [-2.12, 0.885], [-1.95, 0.95], [-1.4, 1.0], [-0.6, 0.93], [0.3, 0.915], [1.3, 0.995], [1.85, 0.92], [2.12, 0.8], [2.26, 0.66]],
-  shoulder: [[-2.2, 0.8], [-2.1, 0.86], [-1.4, 0.89], [-0.5, 0.82], [0.4, 0.78], [1.3, 0.8], [1.8, 0.66], [2.12, 0.53], [2.26, 0.46]],
-  centre: [[-2.2, 0.88], [-2.08, 0.955], [-1.5, 0.96], [-0.4, 0.92], [0.7, 0.88], [1.3, 0.84], [1.9, 0.68], [2.16, 0.55], [2.26, 0.47]],
-  sill: [[-2.2, 0.44], [-1.9, 0.34], [-1.76, 0.3], [-0.8, 0.19], [1, 0.18], [2.1, 0.18], [2.26, 0.22]],
-  wheels: [{ z: WHEEL.front, y: 0.35, arch: 0.39 }, { z: WHEEL.rear, y: 0.35, arch: 0.41 }],
-  cabin: {
-    from: -1.75,
-    to: 1.02,
-    roof: [[-1.75, 0.95], [-1.1, 1.1], [-0.55, 1.2], [-0.1, 1.225], [0.25, 1.17], [0.7, 0.98], [1.02, 0.84]],
-    belt: [[-1.75, 0.66], [-0.9, 0.78], [0, 0.8], [0.6, 0.75], [1.02, 0.66]],
-    top: [[-1.75, 0.54], [-0.6, 0.55], [0.1, 0.57], [0.6, 0.6], [1.02, 0.62]],
-    glassSide: (z) => (z > -0.78 && z < -0.2) || (z > -0.12 && z < 0.6),
-    glassTop: (z) => z > 0.2 || (z < -0.62 && z > -1.5),
-  },
-};
-
 /** Puts the triangles in front of the windscreen first, and returns how many vertices they use. */
-function noseFirst(g) {
+function noseFirst(g, from) {
   const flat = g.index ? g.toNonIndexed() : g;
   const { position } = flat.attributes;
   const nose = [];
   const rest = [];
-  for (let i = 0; i < position.count; i += 3) (Math.min(position.getZ(i), position.getZ(i + 1), position.getZ(i + 2)) > 0.93 ? nose : rest).push(i, i + 1, i + 2);
+  for (let i = 0; i < position.count; i += 3) (Math.min(position.getZ(i), position.getZ(i + 1), position.getZ(i + 2)) > from ? nose : rest).push(i, i + 1, i + 2);
   const order = [...nose, ...rest];
   for (const a of Object.values(flat.attributes)) {
     const src = a.array.slice();
@@ -58,32 +33,154 @@ function noseFirst(g) {
   return { geometry: flat, nose: nose.length };
 }
 
+/** The bonnet stays in view from the driver's seat; the rest of the shell gives way to the cockpit. */
+function splitter(add, from) {
+  const shell = [];
+  const split = (geometry, material) => {
+    const { geometry: g, nose } = noseFirst(geometry, from);
+    const m = add(g, material);
+    shell.push({ m, nose });
+    return m;
+  };
+  return { shell, split };
+}
+
 export class CarModel {
-  constructor(scene, tex, mats) {
+  constructor(scene, tex, mats, id) {
     this.root = new THREE.Group(); // follows the road surface
     this.body = new THREE.Group(); // leans on its suspension
     this.root.add(this.body);
     scene.add(this.root);
+    this.mats = mats;
+    this.coat = 1;
+    this.suits = new Map(); // the bodies built so far
 
-    const paint = (this.paint = new THREE.MeshPhysicalMaterial({ color: PAINTS[0].color, metalness: 0.38, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 }));
-    const glass = new THREE.MeshPhysicalMaterial({ color: 0x07090d, metalness: 0.1, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.4 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.72, metalness: 0.2, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
-    // Lamps that shine through the paint shader: their colours are written by setLights and update.
-    this.head = { L: { color: new THREE.Color() }, R: { color: new THREE.Color() } };
-    this.turn = { L: new THREE.Color(), R: new THREE.Color() };
-    detailPaint(paint, { headL: this.head.L.color, headR: this.head.R.color, turnL: this.turn.L, turnR: this.turn.R });
-    for (const m of [paint, glass]) weather(m, 'gloss');
-    this.shiny = [paint, glass];
+    const glass = (this.glass = new THREE.MeshPhysicalMaterial({ color: 0x07090d, metalness: 0.1, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.4 }));
+    this.dark = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.72, metalness: 0.2, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
+    this.mirrorGlass = new THREE.MeshStandardMaterial({ color: 0xaeb8c0, metalness: 1, roughness: 0.04 });
+    for (const m of [glass, this.mirrorGlass]) weather(m, 'gloss');
+    this.shiny = [glass];
 
-    const add = (g, m, cast = true, parent = this.body) => {
+    const add = this.#adder(this.body);
+    // Wheels.
+    const alloy = (this.alloy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.9 }));
+    weather(alloy, 'gloss');
+    const wg = (this.wheelParts = wheelParts(WHEEL.radius, alloy));
+    const caliper = (this.caliper = new THREE.MeshPhysicalMaterial({ color: 0xc4170c, roughness: 0.4, clearcoat: 0.6 }));
+    this.wheels = [];
+    for (const [x, z, front] of [[WHEEL.track - 0.02, WHEEL.front, true], [0.02 - WHEEL.track, WHEEL.front, true], [WHEEL.track, WHEEL.rear, false], [-WHEEL.track, WHEEL.rear, false]]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, WHEEL.radius, z);
+      const spin = new THREE.Group();
+      pivot.add(spin);
+      if (x < 0) pivot.scale.x = -1;
+      for (const [g, m, cast] of wg.turning) add(g, m, cast, spin);
+      const cal = add(wg.caliper, caliper, false, pivot);
+      cal.rotation.x = front ? Math.PI : 0;
+      this.root.add(pivot);
+      this.wheels.push({ pivot, spin, front, right: x < 0 });
+    }
+
+    // Contact shadow: grounds the car on every quality level.
+    this.contact = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.5, 5.3).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: tex.softDisc, color: 0x000000, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })
+    );
+    this.contact.position.y = 0.03;
+    this.contact.renderOrder = 1;
+    this.root.add(this.contact);
+
+    // Night: pool of headlight on the road (cheap decal) and red spill behind the car.
+    const pool = (w, h, color, z, op) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: tex.glow, color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
+      );
+      m.position.set(0, 0.05, z);
+      m.renderOrder = 2;
+      this.root.add(m);
+      return m;
+    };
+    this.beam = pool(11, 30, 0xfff0d0, 14, 0.5);
+    this.tailSpill = pool(5, 5, 0xff1a08, -3.6, 0.4);
+
+    // Lens glow sprites.
+    const flare = (x, y, z, color, size) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      s.position.set(x, y, z);
+      s.scale.setScalar(size);
+      this.body.add(s);
+      return s;
+    };
+    this.tailFlares = [flare(0.53, 0.725, -2.34, 0xff2010, 1), flare(-0.53, 0.725, -2.34, 0xff2010, 1)];
+    this.blinkFlares = { L: [flare(0.57, 0.52, 2.24, 0xff8a10, 0.6), flare(0.53, 0.64, -2.34, 0xff8a10, 0.6)], R: [flare(-0.57, 0.52, 2.24, 0xff8a10, 0.6), flare(-0.53, 0.64, -2.34, 0xff8a10, 0.6)] };
+    this.ok = { headL: true, headR: true, tailL: true, tailR: true };
+
+    this.night = 0;
+    this.inside = false;
+    this.wear(id);
+  }
+
+  #adder(group) {
+    return (g, m, cast = true, parent = group) => {
       const x = new THREE.Mesh(g, m);
       x.castShadow = cast;
       x.receiveShadow = true;
       parent.add(x);
       return x;
     };
+  }
 
-    const parts = buildBody(SPEC);
+  /** Builds the body of another car, unseen. Returns it, or null if it was there already. */
+  build(id) {
+    const d = carById(id);
+    if (this.suits.has(d.id)) return null;
+    const suit = d.id === 'jhor' ? this.#jhor(d) : this.#other(d);
+    suit.paint.clearcoat = this.coat;
+    suit.group.visible = false;
+    this.shiny.push(suit.paint);
+    this.suits.set(d.id, suit);
+    return suit.group;
+  }
+
+  /** Turns the car into another of the four. Only for a car without damage. */
+  wear(id) {
+    this.build(id);
+    const d = carById(id);
+    this.setInside(false);
+    if (this.suit) this.suit.group.visible = false;
+    const suit = (this.suit = this.suits.get(d.id));
+    suit.group.visible = true;
+    const { paint, loose, shell, panels } = suit;
+    Object.assign(this, { design: d, paint, loose, shell, panels });
+
+    for (const w of this.wheels) {
+      const track = d.wheels.track - (w.front ? 0.02 : 0);
+      w.pivot.position.x = w.right ? -track : track;
+      w.pivot.position.z = w.front ? d.wheels.front : d.wheels.rear;
+    }
+    this.alloy.color.set(d.rims);
+    this.caliper.color.set(d.caliper);
+    const at = suit.flares;
+    this.tailFlares.forEach((f, i) => f.position.set(i ? -at.tail[0] : at.tail[0], at.tail[1], at.tail[2]));
+    for (const [k, s] of [['L', 1], ['R', -1]]) [at.turn, at.back].forEach(([x, y, z], i) => this.blinkFlares[k][i].position.set(s * x, y, z));
+    if (this.lit) this.setLights(...this.lit);
+  }
+
+  /** Everything of a car that is not shared with the others. */
+  #jhor(d) {
+    const group = new THREE.Group();
+    this.body.add(group);
+    const add = this.#adder(group);
+    const { glass, dark } = this;
+    const paint = new THREE.MeshPhysicalMaterial({ color: d.paint, metalness: d.metal, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 });
+    // Lamps that shine through the paint shader: their colours are written by setLights and update.
+    const head = { L: new THREE.Color(), R: new THREE.Color() };
+    const turn = { L: new THREE.Color(), R: new THREE.Color() };
+    detailPaint(paint, { headL: head.L, headR: head.R, turnL: turn.L, turnR: turn.R });
+    weather(paint, 'gloss');
+
+    const parts = buildBody({ ...d.spec, wheels: [{ z: d.wheels.front, y: 0.35, arch: 0.39 }, { z: d.wheels.rear, y: 0.35, arch: 0.41 }] });
     const merge = (list) => mergeGeometries(list.map((g) => { for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n); return g; }), false);
 
     // Mirrors can be knocked off.
@@ -97,22 +194,14 @@ export class CarModel {
       add(new THREE.CircleGeometry(0.088, 20).scale(1.12, 0.68, 1).rotateY(Math.PI).translate(s * 0.98, 0.93, 0.438), this.mirrorGlass, false, m);
       return m;
     };
-    this.mirrorGlass = new THREE.MeshStandardMaterial({ color: 0xaeb8c0, metalness: 1, roughness: 0.04 });
-    weather(this.mirrorGlass, 'gloss');
-    this.loose = { mirrorL: mirror(1), mirrorR: mirror(-1) };
+    const loose = { mirrorL: mirror(1), mirrorR: mirror(-1) };
     const extra = new GeoBuilder();
     // Duck-tail lip along the edge of the engine deck.
     extra.box(1.36, 0.03, 0.16, '#fff', 0, 0.955, -2.1, 0.3, 0, 0);
     const extraGeo = extra.build();
     extraGeo.deleteAttribute('color');
     // The bonnet stays in view from the driver's seat; the rest of the shell gives way to the cockpit.
-    this.shell = [];
-    const split = (geometry, material) => {
-      const { geometry: g, nose } = noseFirst(geometry);
-      const m = add(g, material);
-      this.shell.push({ m, nose });
-      return m;
-    };
+    const { shell, split } = splitter(add, 0.93);
     const flat = (list) => merge(list.map((g) => (g.index ? g.toNonIndexed() : g)));
     const skin = split(flat([...parts.paint, extraGeo]), paint);
     rest(skin.geometry);
@@ -154,9 +243,9 @@ export class CarModel {
     const under = split(flat([...parts.dark, trimGeo]), dark);
     const wingGeo = wing.build();
     wingGeo.deleteAttribute('color');
-    this.loose.wing = add(wingGeo, dark);
-    for (const m of [skin, this.loose.mirrorL, this.loose.mirrorR]) m.userData.scuff = true;
-    this.panels = new Panels([skin, panes, under, ...Object.values(this.loose)]);
+    loose.wing = add(wingGeo, dark);
+    for (const m of [skin, loose.mirrorL, loose.mirrorR]) m.userData.scuff = true;
+    const panels = new Panels([skin, panes, under, ...Object.values(loose)]);
 
     // Finds the bodywork from above, so that small parts sit on it.
     const ray = new THREE.Raycaster();
@@ -186,7 +275,7 @@ export class CarModel {
     bits.put(new THREE.TorusGeometry(0.024, 0.007, 8, 18), '#c4170c', -0.43, 0.25, 2.29);
     // Louvres in the intakes behind the doors.
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) bits.box(0.012, 0.012, 0.13, '#26282b', s * 0.94, 0.505 + i * 0.05, -0.80, 0, 0, s * 0.5);
-    add(bits.build(), mats.paint);
+    add(bits.build(), this.mats.paint);
     const badge = textPanel(128, 128, { items: [] }).image.getContext('2d');
     badge.fillStyle = '#c9ccd0';
     badge.beginPath();
@@ -209,14 +298,14 @@ export class CarModel {
 
     const chrome = new GeoBuilder();
     for (const s of [-1, 1]) {
-      for (const x of [0.285, 0.395]) {
+      for (const [x] of d.pipes) {
         chrome.add(new THREE.CylinderGeometry(0.05, 0.046, 0.2, 24, 1, true).rotateX(-Math.PI / 2).translate(s * x, 0.4, -2.25), '#b9bdc1');
         chrome.add(new THREE.TorusGeometry(0.048, 0.005, 8, 24).translate(s * x, 0.4, -2.35), '#d5d8db');
         chrome.add(new THREE.CircleGeometry(0.045, 20).rotateY(Math.PI).translate(s * x, 0.4, -2.2), '#0a0a0b');
       }
     }
-    const exhaust = add(chrome.build(), mats.metal);
-    exhaust.material = mats.metal.clone();
+    const exhaust = add(chrome.build(), this.mats.metal);
+    exhaust.material = this.mats.metal.clone();
     exhaust.material.side = THREE.DoubleSide;
 
     // Lights.
@@ -230,87 +319,99 @@ export class CarModel {
       add(g, m, false).receiveShadow = false;
       return m;
     };
-    this.tail = {};
-    this.blinkers = {};
+    const tail = {};
+    const blinkers = {};
     for (const [k, s] of [['L', 1], ['R', -1]]) {
-      this.blinkers[k] = lamp((b) => {
+      blinkers[k] = lamp((b) => {
         b.box(0.3, 0.02, 0.02, '#fff', s * 0.53, 0.638, -2.236);
       }, 0x5a2a00);
-      this.tail[k] = lamp((tailGeo) => {
+      tail[k] = lamp((tailGeo) => {
       for (const x of [0.43, 0.63]) {
         tailGeo.add(new THREE.TorusGeometry(0.066, 0.013, 8, 28).translate(s * x, 0.725, -2.235), '#fff');
         tailGeo.add(new THREE.CircleGeometry(0.03, 18).rotateY(Math.PI).translate(s * x, 0.725, -2.236), '#fff');
       }
       }, 0xff1408);
     }
-    this.tail.mid = lamp((b) => b.box(0.5, 0.014, 0.02, '#fff', 0, 0.8, -2.23), 0xff1408);
+    tail.mid = lamp((b) => b.box(0.5, 0.014, 0.02, '#fff', 0, 0.8, -2.23), 0xff1408);
 
-    const plate = textPanel(256, 64, { bg: '#f4f4ef', border: '#22252a', items: [{ text: 'WB 02 KR 2026', size: 40, y: 0.55, color: '#15181d', max: 0.86 }] });
+    const plate = textPanel(256, 64, { bg: '#f4f4ef', border: '#22252a', items: [{ text: d.plate, size: 40, y: 0.55, color: '#15181d', max: 0.86 }] });
     const plateMat = new THREE.MeshStandardMaterial({ map: plate, roughness: 0.5 });
     const rp = add(new THREE.PlaneGeometry(0.5, 0.125), plateMat, false);
     rp.position.set(0, 0.555, -2.215);
     rp.rotation.y = Math.PI;
     add(new THREE.PlaneGeometry(0.46, 0.115), plateMat, false).position.set(0, 0.235, 2.285);
 
-    // Wheels.
-    const alloy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.9 });
-    weather(alloy, 'gloss');
-    const wg = (this.wheelParts = wheelParts(WHEEL.radius, alloy));
-    const caliper = new THREE.MeshPhysicalMaterial({ color: 0xc4170c, roughness: 0.4, clearcoat: 0.6 });
-    this.wheels = [];
-    for (const [x, z, front] of [[WHEEL.track - 0.02, WHEEL.front, true], [0.02 - WHEEL.track, WHEEL.front, true], [WHEEL.track, WHEEL.rear, false], [-WHEEL.track, WHEEL.rear, false]]) {
-      const pivot = new THREE.Group();
-      pivot.position.set(x, WHEEL.radius, z);
-      const spin = new THREE.Group();
-      pivot.add(spin);
-      if (x < 0) pivot.scale.x = -1;
-      for (const [g, m, cast] of wg.turning) add(g, m, cast, spin);
-      const cal = add(wg.caliper, caliper, false, pivot);
-      cal.rotation.x = front ? Math.PI : 0;
-      this.root.add(pivot);
-      this.wheels.push({ pivot, spin, front, x, z });
-    }
-
-    // Contact shadow: grounds the car on every quality level.
-    this.contact = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.5, 5.3).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: tex.softDisc, color: 0x000000, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })
-    );
-    this.contact.position.y = 0.03;
-    this.contact.renderOrder = 1;
-    this.root.add(this.contact);
-
-    // Night: pool of headlight on the road (cheap decal) and red spill behind the car.
-    const pool = (w, h, color, z, op) => {
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ map: tex.glow, color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
-      );
-      m.position.set(0, 0.05, z);
-      m.renderOrder = 2;
-      this.root.add(m);
-      return m;
+    return {
+      group, paint, loose, shell, panels,
+      reach: 0,
+      flares: { tail: [0.53, 0.725, -2.34], turn: [0.57, 0.52, 2.24], back: [0.53, 0.64, -2.34] },
+      setHead: (k, v) => head[k].setScalar(v),
+      setTail: (k, base, brake, ok) => {
+        if (ok) tail[k].color.setRGB(base + brake * 2.4, 0.03 + brake * 0.12, 0.02 + brake * 0.06);
+        else tail[k].color.setRGB(0.05, 0.004, 0.003);
+      },
+      setTurn: (k, lit) => turn[k].copy(blinkers[k].color.setRGB(lit ? 5 : 0.28, lit ? 1.9 : 0.1, lit ? 0.1 : 0)),
+      setBurnt: () => {},
     };
-    this.beam = pool(11, 30, 0xfff0d0, 14, 0.5);
-    this.tailSpill = pool(5, 5, 0xff1a08, -3.6, 0.4);
-
-    // Lens glow sprites.
-    const flare = (x, y, z, color, size) => {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.glow, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-      s.position.set(x, y, z);
-      s.scale.setScalar(size);
-      this.body.add(s);
-      return s;
-    };
-    this.tailFlares = [flare(0.53, 0.725, -2.34, 0xff2010, 1), flare(-0.53, 0.725, -2.34, 0xff2010, 1)];
-    this.blinkFlares = { L: [flare(0.57, 0.52, 2.24, 0xff8a10, 0.6), flare(0.53, 0.64, -2.34, 0xff8a10, 0.6)], R: [flare(-0.57, 0.52, 2.24, 0xff8a10, 0.6), flare(-0.53, 0.64, -2.34, 0xff8a10, 0.6)] };
-    this.ok = { headL: true, headR: true, tailL: true, tailR: true };
-
-    this.night = 0;
   }
 
+  #other(d) {
+    const group = new THREE.Group();
+    this.body.add(group);
+    const add = this.#adder(group);
+    this.trim ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
+    this.chrome ??= weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.95, side: THREE.DoubleSide, shadowSide: THREE.BackSide }), 'gloss');
+    const paint = new THREE.MeshPhysicalMaterial({ color: d.paint, metalness: d.metal, roughness: 0.27, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.25 });
+    const lit = new THREE.Vector4(1.1, 1.1, 0.5, 0.5);
+    const turn = new THREE.Vector2();
+    const burnt = { value: 0 };
+    detailed(paint, {
+      ...Object.fromEntries(Object.entries(d.look).map(([k, value]) => [k, { value }])),
+      uDent: { value: new THREE.Vector4() }, // this one is dented point by point instead
+      uBurnt: burnt, uLit: { value: lit }, uTurn: { value: turn }, uEnds: { value: new THREE.Vector2(d.spec.rear, d.spec.front) },
+    });
+    weather(paint, 'gloss');
+
+    const { cabin, rear, front } = d.spec;
+    const parts = bodyOf(d);
+    const { shell, split } = splitter(add, Math.max(0.93, cabin.to - 0.08));
+    const skin = split(mergeGeometries(parts.paint.map(plain), false), paint);
+    withRest(skin.geometry);
+    const panes = split(mergeGeometries(parts.glass.map(plain), false), this.glass);
+    shell.at(-1).nose = 0; // the windscreen is the cockpit's own
+    const loose = { mirrorL: add(mirrorOf(d, 1), paint), mirrorR: add(mirrorOf(d, -1), paint) };
+    for (const [k, s] of [['mirrorL', 1], ['mirrorR', -1]]) add(new THREE.CircleGeometry(0.088, 20).scale(1.15, 0.6, 1).rotateY(Math.PI).translate(s * 0.99, 0.95, cabin.to - 0.622), this.mirrorGlass, false, loose[k]);
+    const { black, bright, wing } = trimOf(d, true);
+    for (const g of parts.dark) black.add(g, '#0b0c0e');
+    const under = add(black.build(), this.trim);
+    shell.push({ m: under, nose: 0 });
+    if (!wing.empty) loose.wing = add(wing.build(), this.trim);
+    if (!bright.empty) shell.push({ m: add(bright.build(), this.chrome), nose: 0 });
+    for (const m of [skin, loose.mirrorL, loose.mirrorR]) m.userData.scuff = true;
+    const panels = new Panels([skin, panes, under, ...Object.values(loose)]);
+    const plate = textPanel(256, 64, { bg: '#f4f4ef', border: '#22252a', items: [{ text: d.plate, size: 40, y: 0.55, color: '#15181d', max: 0.86 }] });
+    add(platesOf(d), new THREE.MeshStandardMaterial({ map: plate, roughness: 0.5 }), false);
+
+    const { uHeadB: h, uTailB: r } = d.look;
+    return {
+      group, paint, loose, shell, panels,
+      reach: 1.06 - cabin.to,
+      flares: { tail: [Math.min(r.x, 0.57), r.y, rear - 0.12], turn: [h.z, h.w, front - 0.2], back: [Math.min(r.z, 0.7), r.w, rear - 0.12] },
+      setHead: (k, v) => (lit[k === 'L' ? 'x' : 'y'] = v),
+      setTail: (k, base, brake, ok) => k !== 'mid' && (lit[k === 'L' ? 'z' : 'w'] = ok ? base + brake * 2.6 : 0.02),
+      setTurn: (k, on) => (turn[k === 'L' ? 'x' : 'y'] = on ? 1 : 0),
+      setBurnt: (on) => (burnt.value = on ? 1 : 0),
+    };
+  }
+
+  /** id: one of paintsOf(design). */
   setPaint(id) {
-    this.paint.color.set((PAINTS.find((p) => p.id === id) || PAINTS[0]).color);
+    const p = paintsOf(this.design).find((x) => x.id === id) || paintsOf(this.design)[0];
+    this.color = p.color;
+    if (this.burnt) return;
+    this.paint.color.set(p.color);
+    this.paint.metalness = p.id === 'own' ? this.design.metal : 0.38;
+    delete this.paint.userData.fresh; // what soot is to be cleaned back to
   }
 
   /** on: headlamps lit. dark: how dark it is outside, 0..1, which sets how much of the beams one sees. */
@@ -324,7 +425,7 @@ export class CarModel {
     this.beam.position.x = headL === headR ? 0 : headL ? 0.56 : -0.56;
     this.beam.visible = on && left > 0;
     this.beam.material.opacity = 0.16 * dark * left;
-    for (const k of ['L', 'R']) this.head[k].color.setScalar(!this.ok[`head${k}`] ? 0.03 : on ? 5 : 1.1);
+    for (const k of ['L', 'R']) this.suit.setHead(k, !this.ok[`head${k}`] ? 0.03 : on ? 5 : 1.1);
   }
 
   /** From the driver's seat only the bonnet and the mirrors of the outer shell are drawn. */
@@ -332,6 +433,8 @@ export class CarModel {
     if (this.inside === on) return;
     this.inside = on;
     for (const { m, nose } of this.shell) m.geometry.setDrawRange(0, on ? nose : Infinity);
+    // All share one cabin, so the mirrors go where its driver looks for them.
+    for (const k of ['mirrorL', 'mirrorR']) this.loose[k].position.z = on ? this.suit.reach : 0;
   }
 
   /** Lamps follow the state of the car; call after every blow and after a repair. */
@@ -345,7 +448,7 @@ export class CarModel {
   /** Takes a wing or mirror off the car and returns it as a free piece in world space, or null if it is gone already. */
   detach(name) {
     const part = this.loose[name];
-    if (!part.visible) return null;
+    if (!part?.visible) return null; // not every car has a wing
     part.visible = false;
     const g = part.geometry.clone();
     g.computeBoundingBox();
@@ -366,12 +469,14 @@ export class CarModel {
     this.burnt = true;
     this.paint.color.set('#0d0c0b');
     char(this.paint, true);
+    this.suit.setBurnt(true);
     this.wheels[0].pivot.visible = false;
     for (const [x, y, z] of [[0.5, 0.8, 1.9], [-0.6, 0.7, 1.2], [0.7, 0.8, -0.3], [-0.5, 0.9, -1.6], [0.3, 1.1, -0.6]]) this.panels.dent(x, y, z, 0.75);
   }
 
   repair() {
     if (this.burnt) char(this.paint, false);
+    this.suit.setBurnt(false);
     this.burnt = false;
     this.wheels[0].pivot.visible = true;
     for (const m of Object.values(this.loose)) m.visible = true;
@@ -379,8 +484,9 @@ export class CarModel {
   }
 
   setQuality(q) {
+    this.coat = q.clearcoat ? 1 : 0;
     for (const m of this.shiny) {
-      m.clearcoat = q.clearcoat ? (this.burnt && m === this.paint ? 0.02 : 1) : 0;
+      m.clearcoat = this.coat && this.burnt && m === this.paint ? 0.02 : this.coat;
       m.needsUpdate = true;
     }
   }
@@ -410,14 +516,10 @@ export class CarModel {
     }
     const b = state.braking ? 1 : 0;
     const base = this.night ? 1.5 : 0.5;
-    for (const k of ['L', 'R', 'mid']) {
-      if (this.ok[`tail${k}`] === false) this.tail[k].color.setRGB(0.05, 0.004, 0.003);
-      else this.tail[k].color.setRGB(base + b * 2.4, 0.03 + b * 0.12, 0.02 + b * 0.06);
-    }
+    for (const k of ['L', 'R', 'mid']) this.suit.setTail(k, base, b, this.ok[`tail${k}`] !== false);
     for (const [k, side] of [['L', -1], ['R', 1]]) {
       const lit = blink === side || blink === 2;
-      this.blinkers[k].color.setRGB(lit ? 5 : 0.28, lit ? 1.9 : 0.1, lit ? 0.1 : 0);
-      this.turn[k].copy(this.blinkers[k].color);
+      this.suit.setTurn(k, lit);
       for (const f of this.blinkFlares[k]) f.material.opacity = lit ? 0.75 : 0;
     }
     const glow = this.night * 0.35 + b * (0.4 + this.night * 0.1);

@@ -231,6 +231,38 @@ function grass() {
   return { map: toTexture(c), normal: normalFrom(c, 1.6) };
 }
 
+/** Trampled sandy earth with pebbles, wheel tracks and a little dry grass. */
+function dirt() {
+  const rng = makeRng(61);
+  const c = canvas(512, 512, (g, w, h) => {
+    g.fillStyle = '#a08c70';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) blotch(g, w, h, rng() * w, rng() * h, rng.range(25, 100), rng.pick(['rgba(126,106,80,.4)', 'rgba(182,162,132,.4)', 'rgba(108,92,70,.35)', 'rgba(150,132,102,.4)', 'rgba(112,112,66,.22)']));
+    grain(g, w, h, rng, 26000, 70, 190, 0.16);
+    for (let i = 0; i < 1500; i++) {
+      const r = rng.range(0.6, 2.4);
+      const x = rng() * w;
+      const y = rng() * h;
+      g.fillStyle = 'rgba(60,48,34,.45)';
+      g.fillRect(x, y + r * 0.6, r * 1.5, r * 0.8);
+      g.fillStyle = rng.pick(['#b7a78c', '#8d7c62', '#c4b69c', '#776751']);
+      g.beginPath();
+      g.ellipse(x, y, r, r * 0.75, rng() * 3, 0, 6.28);
+      g.fill();
+    }
+    for (let i = 0; i < 700; i++) {
+      g.strokeStyle = rng.pick(['rgba(124,126,70,.5)', 'rgba(96,104,54,.45)']);
+      const x = rng() * w;
+      const y = rng() * h;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + rng.range(-3, 3), y - rng.range(2, 6));
+      g.stroke();
+    }
+  });
+  return { map: toTexture(c), normal: normalFrom(c, 2.4) };
+}
+
 function hedge() {
   const rng = makeRng(8);
   const c = canvas(512, 512, (g, w, h) => {
@@ -930,6 +962,7 @@ export function createTextures() {
     kerb: kerb(),
     pavers: pavers(),
     grass: grass(),
+    dirt: dirt(),
     hedge: hedge(),
     bark: bark(),
     wear: roadWear(),

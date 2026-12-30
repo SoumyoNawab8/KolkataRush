@@ -10,6 +10,7 @@ export class Sound {
     this.ctx = null;
     this.muted = false;
     this.gear = 1;
+    this.engine = { type: 'sawtooth', pitch: 1 }; // of the player's car
   }
 
   unlock() {
@@ -58,7 +59,7 @@ export class Sound {
       g.gain.value = gain;
       o.connect(g).connect(mix);
       o.start();
-      return { o, ratio };
+      return { o, ratio, type };
     });
     mix.connect(shaper).connect(this.engineFilter).connect(this.engineGain).connect(this.master);
 
@@ -148,7 +149,8 @@ export class Sound {
   }
 
   /** A rival's engine: two voices through one filter, placed left or right. */
-  #motor({ type, pitch }) {
+  #motor(engine) {
+    const { type, pitch } = engine;
     const c = this.ctx;
     const f = c.createBiquadFilter();
     f.type = 'lowpass';
@@ -167,7 +169,7 @@ export class Sound {
       return { o, ratio };
     });
     f.connect(g).connect(side).connect(this.master);
-    return { f, g, side, osc, pitch };
+    return { f, g, side, osc, pitch, engine };
   }
 
   /** cars: [{ engine, rpm, throttle, away: metres, side: -1..1, closing: m/s towards the ear }]. */
@@ -175,7 +177,15 @@ export class Sound {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
     cars.forEach((c, i) => {
-      const m = (this.others[i] ??= this.#motor(c.engine));
+      let m = this.others[i];
+      if (m?.engine !== c.engine) {
+        // Another car in this place.
+        if (m) {
+          for (const { o } of m.osc) o.stop();
+          m.side.disconnect();
+        }
+        m = this.others[i] = this.#motor(c.engine);
+      }
       const near = 1 / (1 + (c.away / 9) ** 2);
       const doppler = 340 / (340 - Math.max(-90, Math.min(90, c.closing)));
       for (const { o, ratio } of m.osc) smooth(o.frequency, (44 + c.rpm * 172) * m.pitch * ratio * doppler, t, 0.04);
@@ -194,10 +204,16 @@ export class Sound {
   update(p, level, { rain = 0, wind = 0, wet = 0, water = 0, inside = false } = {}) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
-    const f = 42 + p.rpm * 175;
+    if (this.fitted !== this.engine) {
+      // Electric motors whine, without the edge of the exhaust.
+      for (const x of this.osc) x.o.type = this.engine.type === 'sawtooth' ? x.type : 'sine';
+      this.fitted = this.engine;
+    }
+    const { pitch } = this.engine;
+    const f = (42 + p.rpm * 175) * pitch;
     for (const { o, ratio } of this.osc) smooth(o.frequency, f * ratio, t, 0.02);
     // From inside the cabin the engine is duller and the wind is shut out.
-    smooth(this.engineFilter.frequency, (260 + p.rpm * 1500 + p.throttle * 1500 + (p.nitroOn ? 900 : 0)) * (inside ? 0.6 : 1), t);
+    smooth(this.engineFilter.frequency, (260 + p.rpm * 1500 + p.throttle * 1500 + (p.nitroOn ? 900 : 0) + (pitch > 2 ? 900 : 0)) * (inside ? 0.6 : 1), t);
     smooth(this.engineGain.gain, level * (0.085 + p.throttle * 0.11 + p.rpm * 0.04), t);
     smooth(this.intake.f.frequency, 500 + p.rpm * 1500, t);
     smooth(this.intake.g.gain, level * p.throttle * p.rpm * 0.06, t);

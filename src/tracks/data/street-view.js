@@ -10,6 +10,8 @@
 //   wide   [metres, style, tint] for walls longer than that
 //   crown  colour of battlements, circuit colour of the lines on the glass, roof colour, shop, net
 export const SEEN = {
+  '-2140,-1874': [3, 6, '#eef1f3', { shop: false }], // white hall with blue trim behind the garden after the gate
+  '-1858,-1997': [3, 6, '#eef1f3', { shop: false }],
   '-35738,-2270': [19, 2, '#f3d3ab'],
   '1424,1345': [13, 1, '#e8bfae'],
   '-1019,1325': [13, 6, '#f7f6f2'],

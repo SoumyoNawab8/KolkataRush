@@ -197,7 +197,7 @@ export class CityKit {
   }
 
   /** Both carriageways, kerbs, footpaths, median, fences and any elevated sections. openings: { L, R } lists of [s, half width]. */
-  road({ openings = { L: [], R: [] }, medianFence = () => false, medianRail = () => false, yellow = () => false, cream = () => false } = {}) {
+  road({ openings = { L: [], R: [] }, medianFence = () => false, medianRail = () => false, farRail = () => false, bridge = () => false, yellow = () => false, cream = () => false } = {}) {
     const { P, O, half, length } = this.track;
     const { mat } = this;
     const lampS = P.s;
@@ -231,14 +231,21 @@ export class CityKit {
     this.mesh(sweep(P, verge, { vScale: 14, uScale: 14, skip: (i) => raised(i) || openL(i) }), mat.grass);
     this.mesh(sweep(O, verge.map(([l, h]) => [-l, h]).reverse(), { vScale: 14, uScale: 14, skip: (i) => raised(i) || openR(i) }), mat.grass);
 
+    this.bridge = bridge; // parapets of its own instead of railings and hedges
     this.#median(medianFence, medianRail, yellow);
 
     // White railing on blue posts along the player's side, police barricades across the side streets.
     for (let s = 3; s < length - 3; s += 3) {
       const i = P.indexAt(s);
-      if (raised(i)) continue;
+      if (raised(i) || bridge(s)) continue;
       if (openL(i) || openL(Math.min(P.n - 1, i + 1))) this.inst.add('barricade', this.matrix(s, -half - 0.7, { yaw: Math.PI / 2, y: 0.02 }), s);
       else this.inst.add(cream(s) && (s / 3) % 6 > 1 ? 'fence_cream' : 'fence', this.matrix(s, -half - 0.6, { yaw: Math.PI / 2, y: 0.2 }), s);
+    }
+    // The same along the far kerb of the other carriageway, wherever Street View shows it.
+    for (let s = 3; s < length - 3; s += 3) {
+      const i = P.indexAt(s);
+      if (!farRail(s) || raised(i) || openR(i) || openR(Math.min(P.n - 1, i + 1))) continue;
+      this.inst.add('fence', this.matrix(O.s[i], half + 0.6, { path: O, yaw: Math.PI / 2, y: 0.2 }), s);
     }
     this.#elevated();
   }
@@ -279,7 +286,7 @@ export class CityKit {
 
     const wide = (i) => gap[i] > 3.4;
     const high = (i) => P.y[i] > 0.12;
-    const grown = (i) => !wide(i) && !high(i) && !fenced(P.s[i]);
+    const grown = (i) => !wide(i) && !high(i) && !fenced(P.s[i]) && !this.bridge(P.s[i]);
     const hedge = [[-0.75, 0.15], [-0.7, 0.95], [-0.5, 1.08], [0.5, 1.08], [0.7, 0.95], [0.75, 0.15]];
     this.mesh(sweep(this.track.axis, hedge, { vScale: 2.6, uScale: 2.6, skip: (i) => !grown(i), lampS: P.s }), mat.hedge, { cast: true });
     for (let s = 3; s < P.length - 3; s += 3) {
@@ -600,7 +607,7 @@ export class CityKit {
     const { P, half } = this.track;
     for (let s = from; s < to; s += every) {
       const i = P.indexAt(s);
-      if (this.medianGap[i] > 3.4 || P.y[i] > 0.12) continue;
+      if (this.medianGap[i] > 3.4 || P.y[i] > 0.12 || this.bridge(s)) continue;
       if (s % LAMP_SPACING < 2 || s % LAMP_SPACING > LAMP_SPACING - 2) continue;
       this.inst.add(this.rng() < 0.75 ? 'flower_shrub' : 'shrub', this.matrix(s, half + 0.32 + this.medianGap[i] / 2 + this.rng.range(-0.3, 0.3), { y: 0.42, yaw: this.rng() * 6.28, scale: this.rng.range(0.75, 1.05) }), s);
     }

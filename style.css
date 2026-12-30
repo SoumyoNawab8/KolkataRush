@@ -116,8 +116,13 @@ fieldset > legend { grid-column: 1; }
 #optQuality button { padding: 0 7px; }
 .seg button { flex: 1; min-height: 40px; padding: 0 10px; border-radius: 6px; font-size: 16px; white-space: nowrap; }
 .seg button[aria-pressed='true'] { background: var(--chalk); color: var(--ink); font-weight: 700; }
+.seg + .traits { margin-top: 6px; }
+.traits { display: flex; gap: 14px; padding: 0 3px; font-size: 13px; }
+.traits span { flex: 1; display: flex; align-items: center; gap: 6px; }
+.traits i { flex: 1; height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--taxi) calc(var(--v) * 100%), rgba(244, 247, 250, .24) 0); }
+#optCar button { padding: 0 6px; }
 .paints { display: flex; gap: 12px; }
-.paints button { width: 40px; height: 40px; border-radius: 50%; border: 3px solid rgba(244, 247, 250, .35); }
+.paints button { flex: 0 1 40px; min-width: 0; aspect-ratio: 1; padding: 0; border-radius: 50%; border: 3px solid rgba(244, 247, 250, .35); }
 .paints button[aria-pressed='true'] { border-color: var(--chalk); box-shadow: 0 0 0 3px var(--kerb); }
 
 #btnRace, .primary {
@@ -313,20 +318,22 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   #menu {
     /* Where and go on the left, everything that can be set on the right. Nothing has to be scrolled to. */
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    grid-template-rows: auto auto auto;
-    align-content: safe center;
+    grid-template-rows: 1fr auto auto; /* the car is seen between the title and the sign */
+    align-content: stretch;
     gap: clamp(6px, 2.6vh, 12px) clamp(16px, 3vw, 32px);
     padding: calc(10px + var(--st)) calc(20px + var(--sr)) calc(8px + var(--sb)) calc(20px + var(--sl));
-    background: linear-gradient(90deg, rgba(12, 22, 46, .82), rgba(12, 22, 46, .5) 45%, rgba(12, 22, 46, .72));
+    background: linear-gradient(90deg, rgba(12, 22, 46, .22), rgba(12, 22, 46, .3) 43%, rgba(12, 22, 46, .78) 48%);
   }
-  #menu h1 { font-size: clamp(30px, 10vh, 42px); }
-  .sign { grid-template-columns: clamp(76px, 25vh, 112px) 1fr; gap: 10px; padding: clamp(10px, 3vh, 14px); }
-  .sign canvas { width: 100%; height: auto; }
-  .sign h2 { font-size: clamp(16px, 5vh, 20px); }
-  .sign p { font-size: 14px; }
-  .sign .map-no { margin-bottom: 4px; }
-  .sign dl { gap: clamp(10px, 1.9vw, 16px); margin-top: 5px; }
+  #menu h1 { align-self: start; font-size: clamp(30px, 10vh, 42px); }
+  .sign { grid-template-columns: clamp(42px, 13vh, 58px) minmax(0, 1fr); gap: 12px; padding: 9px 13px; }
+  .sign canvas { width: clamp(42px, 13vh, 58px); height: clamp(42px, 13vh, 58px); }
+  .sign h2 { font-size: clamp(14px, 2.3vw, 19px); white-space: nowrap; }
+  .sign p, .sign .map-no { display: none; }
+  .sign dl div:first-child dt { display: none; } /* 5.5 km speaks for itself */
+  .sign dl { gap: 14px; margin-top: 3px; }
+  .sign dl div { display: flex; align-items: baseline; gap: 6px; }
   .sign dt { font-size: 12px; }
+  .sign dd { font-size: 16px; }
   dd { font-size: 17px; }
   #menu .options { grid-column: 2; grid-row: 1 / 4; align-self: center; gap: clamp(7px, 3vh, 14px); }
   fieldset { grid-template-columns: 78px minmax(0, 1fr); }
@@ -334,7 +341,9 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   .seg button { min-height: clamp(34px, 10.8vh, 44px); padding: 0 5px; font-size: 14px; }
   #optWeather button { flex: 1 1 auto; min-height: clamp(32px, 10.2vh, 42px); padding: 0 9px; }
   .paints { gap: 12px; }
-  .paints button { width: clamp(36px, 10.8vh, 42px); height: clamp(36px, 10.8vh, 42px); }
+  .paints button { flex-basis: clamp(36px, 10.8vh, 42px); }
+  .seg + .traits { margin-top: 3px; }
+  .traits { gap: 10px; font-size: 12px; }
   .go { gap: 5px; }
   #btnRace { min-height: clamp(50px, 16vh, 64px); margin: 0; font-size: clamp(24px, 7.6vh, 31px); }
   .credit { font-size: 11px; }
@@ -385,13 +394,23 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   .seg button { padding: 0 3px; font-size: 13px; }
   #optWeather button { padding: 0 6px; }
   #optQuality button { flex: 1 1 auto; padding: 0 3px; }
-  .paints { gap: 8px; }
+  .paint-row { grid-template-columns: 40px minmax(0, 1fr); }
+  .paints { gap: 3px; }
   .credit { font-size: 10px; }
   .touch .dash { width: 146px; }
   .touch .state { margin-left: 5px; font-size: 12px; }
 }
+@media (min-height: 761px) and (max-height: 940px) and (orientation: landscape) {
+  #menu { gap: 13px; padding-block: calc(16px + var(--st)) calc(12px + var(--sb)); }
+  #menu h1 { font-size: clamp(42px, 4.6vw, 66px); }
+  .sign { grid-template-columns: 136px 1fr; padding: 12px 16px; }
+  .sign canvas { width: 136px; height: 136px; }
+  .options { gap: 10px; }
+  #btnRace { min-height: 66px; margin-top: 0; font-size: 33px; }
+  .go { gap: 10px; }
+}
 /* Laptop and tablet screens that are wide but not tall. */
-@media (min-height: 561px) and (max-height: 720px) and (orientation: landscape) {
+@media (min-height: 561px) and (max-height: 760px) and (orientation: landscape) {
   #menu { gap: 10px; padding-block: calc(12px + var(--st)) calc(10px + var(--sb)); }
   #menu h1 { font-size: clamp(40px, 4.6vw, 60px); }
   .sign { grid-template-columns: 116px 1fr; padding: 11px 16px; }
@@ -402,22 +421,56 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   #btnRace { min-height: 62px; margin-top: 0; font-size: 31px; }
   .go { gap: 8px; }
 }
+@media (min-height: 561px) and (max-height: 670px) and (orientation: landscape) {
+  #menu { gap: 7px; padding-block: calc(8px + var(--st)) calc(6px + var(--sb)); }
+  #menu h1 { font-size: 40px; }
+  .sign { grid-template-columns: 88px 1fr; padding: 9px 14px; }
+  .sign canvas { width: 88px; height: 88px; }
+  .sign h2 { font-size: 20px; }
+  .sign p { display: none; }
+  .options { gap: 6px; }
+  .seg button { min-height: 36px; }
+  .seg + .traits { margin-top: 3px; }
+  .paints button { flex-basis: 36px; }
+  #btnRace { min-height: 56px; }
+  .go { gap: 5px; }
+  .keys { font-size: 14px; }
+}
+/* The very smallest phones, held sideways. */
+@media (max-height: 340px) and (orientation: landscape) {
+  .traits, .sign canvas { display: none; }
+  .sign { grid-template-columns: minmax(0, 1fr); }
+  #optWeather button { padding: 0 3px; font-size: 12px; }
+  #optCar button { padding: 0 2px; font-size: 12px; }
+}
+/* An upright tablet: title at the top, the rest at the bottom, the car between them. */
+@media (min-width: 701px) and (orientation: portrait) {
+  #menu {
+    grid-template-rows: 1fr repeat(3, auto);
+    align-content: stretch;
+    background: linear-gradient(rgba(12, 22, 46, .5), rgba(12, 22, 46, .05) 16%, rgba(12, 22, 46, .1) 26%, rgba(12, 22, 46, .8) 44%);
+  }
+  #menu h1 { align-self: start; }
+}
 /* An upright phone: the car at the top, the choices under it, and Race always in reach of the thumb. */
 @media (max-width: 700px) and (orientation: portrait) {
   #menu {
     --side: clamp(14px, 4.4vw, 28px);
     display: flex; flex-direction: column; gap: 12px;
     padding: calc(14px + var(--st)) calc(var(--side) + var(--sr)) 0 calc(var(--side) + var(--sl));
-    background: linear-gradient(rgba(12, 22, 46, .6), rgba(12, 22, 46, .12) 18%, rgba(12, 22, 46, .3) 30%, rgba(12, 22, 46, .84) 52%);
+    background: linear-gradient(rgba(12, 22, 46, .6), rgba(12, 22, 46, .06) 14%, rgba(12, 22, 46, .1) 30%, rgba(12, 22, 46, .84) 52%);
   }
   #menu > * { flex: none; }
   #menu h1 { margin-bottom: auto; font-size: clamp(36px, 11.5vw, 60px); }
-  .sign { grid-template-columns: clamp(84px, 26vw, 140px) 1fr; gap: 14px; padding: 13px 15px; }
-  .sign canvas { width: 100%; height: auto; }
-  .sign h2 { font-size: clamp(18px, 5.4vw, 25px); }
-  .sign p { font-size: 15px; }
-  .sign .map-no { margin-bottom: 5px; }
-  .sign dl { margin-top: 7px; }
+  .sign { grid-template-columns: 58px minmax(0, 1fr); gap: 12px; padding: 9px 13px; }
+  .sign canvas { width: 58px; height: 58px; }
+  .sign h2 { font-size: clamp(15px, 4.6vw, 20px); white-space: nowrap; }
+  .sign p, .sign .map-no { display: none; }
+  .sign dl div:first-child dt { display: none; } /* 5.5 km speaks for itself */
+  .sign dl { gap: 14px; margin-top: 3px; }
+  .sign dl div { display: flex; align-items: baseline; gap: 6px; }
+  .sign dt { font-size: 12px; }
+  .sign dd { font-size: 16px; }
   .options { gap: 10px; }
   fieldset { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   legend { font-size: 14px; }
@@ -425,7 +478,7 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   .seg button { flex: 1 1 auto; min-height: 42px; padding: 0 5px; font-size: 14px; }
   #optWeather button { flex-basis: 22%; }
   #optQuality button { padding: 0 4px; }
-  fieldset:last-child { grid-template-columns: 52px minmax(0, 1fr); }
+  .paint-row { grid-template-columns: 52px minmax(0, 1fr); }
   .paints { justify-content: space-between; gap: 0; max-width: 300px; padding: 4px; }
   .go {
     position: sticky; bottom: 0; z-index: 1; gap: 7px; margin: 0 calc(-1 * var(--side));
@@ -449,9 +502,6 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
 @media (max-width: 700px) and (max-height: 720px) and (orientation: portrait) {
   #menu { gap: 8px; padding-top: calc(10px + var(--st)); }
   #menu h1 { font-size: clamp(32px, 9.6vw, 40px); }
-  .sign { padding: 10px 14px; }
-  .sign .map-no { margin-bottom: 3px; }
-  .sign dl { margin-top: 4px; }
   .options { gap: 6px; }
   fieldset { gap: 3px; }
   .seg button { min-height: 40px; }
@@ -468,6 +518,15 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   .stats { gap: 4px 20px; }
   .stats dd { font-size: 19px; }
   .row button { min-height: 46px; font-size: 16px; }
+}
+
+/* Names beside the choices rather than above them, where there is room for it. */
+@media (min-width: 350px) and (max-width: 700px) and (orientation: portrait) {
+  fieldset, .paint-row { grid-template-columns: 58px minmax(0, 1fr); }
+  legend { padding-right: 6px; font-size: 13px; line-height: 1.15; }
+  .seg button { padding: 0 3px; }
+  #optQuality { flex-wrap: nowrap; }
+  #optQuality button { padding: 0 1px; }
 }
 
 @keyframes shown { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }

@@ -3,7 +3,8 @@
 
 import { CarPhysics, TUNING } from './physics.js';
 import { wear } from './damage.js';
-import { RIVALS, RivalFleet } from './rivalModel.js';
+import { rivalsTo } from './designs.js';
+import { RivalFleet } from './rivalModel.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -70,10 +71,12 @@ export function bump(a, b) {
 }
 
 export class Rivals {
-  constructor(scene, track, tex, wheel) {
+  /** car: the id of the one the player drives. */
+  constructor(scene, track, tex, wheel, car) {
     this.track = track;
-    this.fleet = new RivalFleet(scene, tex, wheel);
-    this.list = RIVALS.map((design, i) => ({
+    const designs = rivalsTo(car);
+    this.fleet = new RivalFleet(scene, tex, wheel, designs);
+    this.list = designs.map((design, i) => ({
       i, name: design.name, dot: design.dot, engine: design.engine, ...DRIVERS[i],
       phys: new CarPhysics(track), pose: {}, input: { ...NOBODY },
       at: { x: 0, y: 0, z: 0, heading: 0, length: 4.55, width: 1.92, y0: 0.22, y1: 1.12 },
@@ -81,6 +84,21 @@ export class Rivals {
     this.phys = this.list.map((r) => r.phys);
     this.clock = 0;
     this.playerPace = 40; // how fast the player has been going lately, m/s
+  }
+
+  /** Builds whatever the player's change to this car will need. Returns the new bodies, still unseen. */
+  build(car) {
+    return this.fleet.build(rivalsTo(car));
+  }
+
+  /** The player has changed cars. */
+  field(car) {
+    const designs = rivalsTo(car);
+    for (const r of this.list) {
+      const { name, dot, engine } = designs[r.i];
+      Object.assign(r, { name, dot, engine });
+    }
+    this.fleet.field(designs);
   }
 
   set holes(h) {

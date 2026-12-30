@@ -18,9 +18,10 @@ import { World } from './world/world.js';
 import { LampLight } from './world/lampLight.js';
 import { createTextures, setAnisotropy } from './world/textures.js';
 import { loadFoliage } from './world/foliage.js';
-import { CarModel, PAINTS } from './vehicle/carModel.js';
+import { CarModel } from './vehicle/carModel.js';
 import { Cockpit } from './vehicle/cockpit.js';
 import { Damage } from './vehicle/damage.js';
+import { carById, CARS, paintsOf } from './vehicle/designs.js';
 import { CarPhysics } from './vehicle/physics.js';
 import { Rivals } from './vehicle/rivals.js';
 import { Traffic } from './vehicle/traffic.js';
@@ -32,18 +33,21 @@ const STEP = 1 / 120; // physics tick
 const STORE = 'kolkata-rush';
 
 const store = {
-  data: { best: {}, settings: { time: 'day', weather: CHANGING, quality: 'auto', paint: 'taxi', muted: false, camera: 0 } },
+  data: { best: {}, settings: { time: 'day', weather: CHANGING, quality: 'auto', car: 'jhor', paints: {}, muted: false, camera: 0 } },
   load() {
     try {
       const d = JSON.parse(localStorage.getItem(STORE));
       if (d && !d.look && d.settings?.time === 'golden') d.settings.time = 'day'; // the old default light
+      if (d?.settings?.paint) d.settings.paints ??= { jhor: d.settings.paint }; // from when there was only one car
       if (d) this.data = { best: d.best || {}, settings: { ...this.data.settings, ...d.settings } };
     } catch { /* storage blocked: play on with defaults */ }
     const s = this.data.settings;
     if (!TIMES[s.time]) s.time = 'day';
     if (s.weather !== CHANGING && !WEATHERS[s.weather]) s.weather = CHANGING;
     if (s.quality !== 'auto' && !QUALITY[s.quality]) s.quality = 'auto';
-    if (!PAINTS.some((p) => p.id === s.paint)) s.paint = PAINTS[0].id;
+    s.car = carById(s.car).id;
+    s.paints = { ...s.paints };
+    delete s.paint;
   },
   save() {
     try {
@@ -91,14 +95,14 @@ class Game {
     this.shelter = 1;
     this.phys = new CarPhysics(this.track);
     this.phys.holes = this.world.kit.potholes || [];
-    this.car = new CarModel(scene, this.textures, this.world.kit.mat);
+    this.car = new CarModel(scene, this.textures, this.world.kit.mat, this.settings.car);
     this.cockpit = new Cockpit(this.car.body, document.getElementById('minimap'));
     this.damage = new Damage();
     this.signal = { side: 0, byHand: 0, held: 0, t: 0, on: false };
     this.fx = new Effects(scene, this.textures, this.car);
     this.ambient = new Ambient(scene);
     this.traffic = new Traffic(scene, this.track, this.world.kit.mat);
-    this.rivals = new Rivals(scene, this.track, this.textures, this.car.wheelParts);
+    this.rivals = new Rivals(scene, this.track, this.textures, this.car.wheelParts, this.settings.car);
     this.rivals.holes = this.phys.holes;
     for (const p of this.rivals.phys) p.rival = true;
     this.cam = new ChaseCamera(this.view.camera);
@@ -106,7 +110,7 @@ class Game {
     this.sound = new Sound();
     this.sound.muted = this.settings.muted;
     this.lampLight = new LampLight(renderer, scene, this.world.kit);
-    this.lampLight.movers = [this.car.root, ...this.traffic.meshes, ...this.rivals.fleet.movers, ...this.world.breakables.movers];
+    this.fitCar();
     this.star = {};
     this.shoutAt = new THREE.Vector3();
     this.own = { length: 4.5, width: 1.86, y0: 0.22, y1: 1.12 };
@@ -148,7 +152,6 @@ class Game {
     this.weather.onStrike = (far) => this.sound.thunder(far);
     this.view.setQuality(this.settings.quality);
     this.applyTime();
-    this.car.setPaint(this.settings.paint);
     this.bindUI();
     this.toMenu();
 
@@ -207,6 +210,50 @@ class Game {
     }
     this.view.scene.traverse((o) => {
       if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true;
+    });
+  }
+
+  /** Everything that depends on which car the player drives. */
+  fitCar() {
+    const { car, rivals } = this;
+    const { design } = car;
+    this.phys.fit(design.tune);
+    this.fx.fit(design);
+    this.sound.engine = design.engine;
+    this.lampLight.movers = [car.root, ...this.traffic.meshes, ...rivals.fleet.movers, ...this.world.breakables.movers];
+  }
+
+  /** Another car was chosen in the menu; whoever drove it takes the Jhor. */
+  chooseCar(id) {
+    this.settings.car = id;
+    const fresh = [this.car.build(id), ...this.rivals.build(id)].filter(Boolean);
+    for (const g of fresh) markMirrored(g, this.world.kit.mat);
+    this.view.ready(fresh).then(() => this.swapCar());
+  }
+
+  /** Puts the chosen car on the road, unless it is there already. */
+  swapCar() {
+    const { car: id } = this.settings;
+    if (this.car.design.id === id || this.state !== 'menu') return;
+    this.car.wear(id);
+    this.rivals.field(id);
+    this.fitCar();
+    this.resetCar();
+    this.offerPaints();
+  }
+
+  get paint() {
+    const { car, paints } = this.settings;
+    return paintsOf(carById(car)).find((p) => p.id === paints[car])?.id || paintsOf(carById(car))[0].id;
+  }
+
+  offerPaints() {
+    this.ui.car(this.car.design, CARS);
+    this.ui.paints(paintsOf(this.car.design), this.paint, (v) => {
+      this.settings.paints[this.settings.car] = v;
+      this.car.setPaint(v);
+      this.tap();
+      store.save();
     });
   }
 
@@ -324,12 +371,12 @@ class Game {
       this.tap();
       save();
     });
-    ui.paints(settings.paint, (v) => {
-      settings.paint = v;
-      this.car.setPaint(v);
+    ui.segment('optCar', CARS.map((d) => [d.id, d.name]), settings.car, (v) => {
+      this.chooseCar(v);
       this.tap();
       save();
     });
+    this.offerPaints();
 
     const on = (id, fn) => (document.getElementById(id).onclick = (e) => {
       e.currentTarget.blur();
@@ -445,7 +492,7 @@ class Game {
     this.alarm = 0;
     Object.assign(this.pose, { lift: 0, tumble: 0, lean: 0 });
     this.car.repair();
-    this.car.setPaint(this.settings.paint);
+    this.car.setPaint(this.paint);
     this.car.setDamage(this.damage);
     this.phys.power = 1;
     this.phys.pull = 0;
@@ -506,6 +553,7 @@ class Game {
 
   start(fromMenu = false) {
     this.sound.unlock();
+    this.swapCar(); // chosen a moment ago, perhaps
     if (fromMenu) this.goLandscape();
     this.resetCar();
     this.cam.snap(this.pose);
@@ -594,7 +642,7 @@ class Game {
     phys.vx *= 0.42;
     phys.vz *= 0.42;
     car.setDamage(damage);
-    this.blast(phys, this.pose, `#${new THREE.Color(PAINTS.find((p) => p.id === this.settings.paint).color).getHexString()}`, 1);
+    this.blast(phys, this.pose, this.car.color, 1);
     this.input.rumble(1, 1, 900);
     if (this.touch) navigator.vibrate?.([120, 40, 260]);
     this.ui.rushEdge.style.opacity = 0;
@@ -951,7 +999,7 @@ class Game {
         this.ui.notify('Near miss, nitro up');
         sound.horn();
       } else if (e.type === 'driftEnd') this.ui.driftResult(e.points);
-      else if (e.type === 'shift') sound.shift();
+      else if (e.type === 'shift') this.car.design.electric || sound.shift();
       else if (e.type === 'pothole') {
         sound.thud(2 + e.impact * 5);
         if (this.weather.wet > 0.45) fx.water.burst(this.pose, phys, e.side, Math.min(1, 0.35 + e.impact));
@@ -1048,8 +1096,8 @@ class Game {
       this.wade();
     }
 
-    if (this.state === 'menu') this.cam.menu(pose, dt, this.view.camera.aspect > 1.2 && !this.touch ? -1.9 : 0);
-    else if (this.state === 'finished') this.cam.menu(pose, dt, 0);
+    if (this.state === 'menu') this.cam.menu(pose, dt, this.ui.room(this.clock));
+    else if (this.state === 'finished') this.cam.menu(pose, dt);
     else if (this.state === 'wrecked') this.cam.wreck(pose, dt, this.blastAt, this.clock);
     else if (this.state === 'race') this.cam.drive(pose, phys, dt, this.clock, this.car.body);
     this.seat(shown);

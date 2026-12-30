@@ -92,6 +92,7 @@ export function createMaterials(tex) {
     hedge: std({ color: 0xb9b295, map: tex.hedge.map, normalMap: tex.hedge.normal, roughness: 0.9, ...lit }),
     concrete: std({ map: tex.concrete.map, ...stone, ...lit }),
     plaza: std({ map: tex.concrete.map, ...stone, color: 0xa7a29a }),
+    dirt: std({ map: tex.dirt.map, normalMap: tex.dirt.normal, roughness: 1 }), // bare earth of cleared plots
     railing: std({ map: railingTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.3 }),
     rail: std({ color: 0xb9c0c6, roughness: 0.38, metalness: 0.85, side: THREE.DoubleSide, ...lit }),
     water: std({ color: 0x31525a, roughness: 0.07, metalness: 0.55, normalMap: tex.waterNormal, normalScale: new THREE.Vector2(0.32, 0.32) }),
@@ -127,7 +128,7 @@ export function createMaterials(tex) {
   weather(m.road, 'road', { lanes: true });
   for (const k of ['asphalt', 'sideRoad', 'wear']) weather(m[k], 'road');
   for (const k of ['grass', 'medianGrass']) weather(m[k], 'grass');
-  for (const k of ['pavers', 'plaza']) weather(m[k], 'paving');
+  for (const k of ['pavers', 'plaza', 'dirt']) weather(m[k], 'paving');
   for (const k of ['kerb', 'concrete', 'parapet', 'viaduct', 'peach', 'plaster']) weather(m[k], 'masonry');
   weather(m.trim, 'facade');
   for (const x of [...Object.values(m.walls), ...Object.values(m.facades)]) weather(x, 'facade');

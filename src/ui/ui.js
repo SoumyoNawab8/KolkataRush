@@ -1,7 +1,6 @@
 // DOM side of the game: menu, HUD, pause and finish sheets.
 
 import { RouteMap } from './routeMap.js';
-import { PAINTS } from '../vehicle/carModel.js';
 import { SIGN_FONT } from '../world/textures.js';
 
 const $ = (id) => document.getElementById(id);
@@ -78,10 +77,46 @@ export class UI {
     for (const x of $(id).children) x.setAttribute('aria-pressed', String(x.dataset.key === key));
   }
 
-  paints(value, onChange) {
+  /** What the chosen car is good at, each measured against the best of the four. */
+  car(design, all) {
+    const top = ({ tune: { power = 1, drag = 1 } }) => Math.cbrt(power / drag);
+    const of = { Speed: top, Launch: (d) => d.tune.traction ?? 1, Grip: (d) => d.tune.grip ?? 1 };
+    $('carTraits').innerHTML = Object.entries(of)
+      .map(([name, f]) => {
+        const values = all.map(f);
+        const [least, most] = [Math.min(...values), Math.max(...values)];
+        const share = 0.45 + (0.55 * (f(design) - least)) / (most - least); // the differences are small: shown larger than they are
+        const rank = 1 + values.filter((v) => v > f(design) + 1e-6).length;
+        return `<span role="img" aria-label="${name}: ${ordinal(rank)} of ${all.length}">${name}<i style="--v:${share.toFixed(2)}"></i></span>`;
+      })
+      .join('');
+  }
+
+  /** Where the menu leaves the car in sight, as parts of the window: beside it, or between the title and the sign. */
+  room(now) {
+    if (this.free && Math.abs(now - this.free.at) < 0.4) return this.free;
+    const W = innerWidth;
+    const H = innerHeight;
+    const box = (q) => document.querySelector(`#menu ${q}`).getBoundingClientRect();
+    const [title, sign, options, go] = ['h1', '.sign', '.options', '.go'].map(box);
+    const right = Math.max(sign.right, options.right, go.right);
+    const end = options.left > sign.right ? options.left : W;
+    const rooms = [
+      { x: right, y: 0, w: W - right, h: H },
+      { x: 0, y: title.bottom, w: end, h: sign.top - title.bottom },
+    ];
+    const size = (r) => Math.min(r.w / 2.3, r.h); // a car is about that much wider than high
+    let r = size(rooms[1]) > size(rooms[0]) ? rooms[1] : rooms[0];
+    if (size(r) < 40) r = { x: 0, y: 0, w: W, h: H }; // hardly any: let it be behind everything
+    const part = (v, of) => Math.max(0.05, v / of);
+    this.free = { x: r.x / W, y: r.y / H, w: part(r.w, W), h: part(r.h, H), at: now };
+    return this.free;
+  }
+
+  paints(list, value, onChange) {
     const root = $('optPaint');
     root.innerHTML = '';
-    for (const p of PAINTS) {
+    for (const p of list) {
       const b = document.createElement('button');
       b.type = 'button';
       b.style.background = p.color;

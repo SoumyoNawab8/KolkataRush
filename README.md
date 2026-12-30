@@ -58,10 +58,12 @@ and pads that can rumble do so on hits and potholes.
 Nitro refills slowly by itself, faster while drifting, and by a chunk for each near miss.
 The best time and splits are kept in the browser's `localStorage`.
 
-## Rivals
+## Cars and rivals
 
-Three cars race against you, all made up for this game: *Baghini*, a V12 wedge with a tigress's stripes, *Rajbari GT*, a
-two-tone grand tourer, and *Jonaki*, an electric hypercar. They drive with the same physics as you, look for a way
+Pick your car in the menu. All four are made up for this game: *Jhor*, a mid-engined coupe that is good at everything,
+*Baghini*, a V12 wedge with a tigress's stripes, faster but with less grip, *Rajbari GT*, a two-tone grand tourer with the
+highest top speed and the slowest start, and *Jonaki*, an electric hypercar that leaves the line first. Each keeps its own
+paint. The other three race against you. Their shapes, lamps and handling are in `src/vehicle/designs.js`. Rivals drive with the same physics as you, look for a way
 through the traffic, dent when hit and can be pushed around. When they get far ahead they ease off, and over the last 280 m
 nobody waits. Your place and the gap to the next car are beside the clock.
 

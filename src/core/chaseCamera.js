@@ -52,17 +52,19 @@ export class ChaseCamera {
     this.camera.updateProjectionMatrix();
   }
 
-  menu(state, dt, offset) {
+  /** room: the part of the window, 0 to 1 from its top left, that the car may fill; all of it if left out. */
+  menu(state, dt, room = { x: 0, y: 0, w: 1, h: 1 }) {
     this.orbit += dt * 0.09;
     const a = state.heading + Math.PI * 0.82 + Math.sin(this.orbit) * 0.5;
     const c = this.camera;
-    // On an upright phone the options fill the lower part: stand further back, and look lower so the car rises above them.
-    const tall = clamp((0.8 - c.aspect) / 0.3, 0, 1);
-    const d = 7.4 + tall * 2.6;
+    // Stand as far back as it takes to fit the car in, and turn away from it until it is in the middle of its room.
+    const high = Math.tan((c.fov * Math.PI) / 360);
+    const wide = high * c.aspect;
+    const d = clamp(Math.max(2.3 / (wide * room.w), 1.02 / (high * room.h)), 7.4, 17);
     c.position.set(state.x + Math.sin(a) * d, state.y + 1.55 + Math.sin(this.orbit * 0.7) * 0.35, state.z + Math.cos(a) * d);
-    // Aim to one side so the car sits clear of the panel.
-    this.look.set(state.x + Math.cos(a) * offset, state.y + 0.72 - tall * 2.9, state.z - Math.sin(a) * offset);
-    c.lookAt(this.look);
+    c.lookAt(this.look.set(state.x, state.y + 0.62, state.z));
+    c.rotateX(Math.atan((room.y * 2 + room.h - 1) * high));
+    c.rotateY(Math.atan((room.x * 2 + room.w - 1) * wide));
     this.#finish(46, dt);
   }
 
