@@ -1,5 +1,5 @@
-// Track registry. To add a map, copy ecopark-technopolis.js, describe the new route, and list it here.
+// Track registry. To add a map, copy ecopark-niccopark.js, describe the new route, and list it here.
 
-import ecoparkTechnopolis from './ecopark-technopolis.js';
+import ecoparkNiccopark from './ecopark-niccopark.js';
 
-export const TRACKS = [ecoparkTechnopolis];
+export const TRACKS = [ecoparkNiccopark];

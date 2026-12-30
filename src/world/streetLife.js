@@ -164,8 +164,7 @@ export function streetLife(kit, from, to, { stalls = [] } = {}) {
   define('feeder', feeder());
   const tint = { hatch: ['#c9ccd0', '#8c1d18', '#23364f', '#ecebe6'] };
   for (const [name, make] of Object.entries(PARKED)) {
-    const { body } = make();
-    inst.define(`parked_${name}`, [{ geometry: body, material: mat.vehicle }], { keep: true });
+    inst.define(`parked_${name}`, [{ geometry: make(), material: mat.vehicle }], { keep: true });
   }
 
   const sides = [[P, -1, (i) => kit.openL(i)], [O, 1, (i) => kit.openR(i)]];
@@ -213,12 +212,13 @@ export function streetLife(kit, from, to, { stalls = [] } = {}) {
     else if (k < 0.32) stand('feeder', s, side, 4.75);
     else if (k < 0.5) for (let j = 0, n = rng.int(2, 6); j < n; j++) stand(rng.pick(['bike_red', 'bike_black', 'bike_blue', 'bicycle', 'bike_black']), s + j * 0.8, side, 4.1, rng.range(-0.2, 0.2), {}, 0.4);
     else if (k < 0.72) {
-      const kind = rng.pick(['taxi', 'hatch', 'hatch', 'auto']);
+      let kind = rng.pick(['taxi', 'hatch', 'hatch', 'auto', 'cab']);
       const edge = kerbside(s, side);
       const turn = (rng() < 0.7 ? -1 : 1) * (Math.PI / 2) + rng.range(-0.06, 0.06);
-      const paint = tint[kind] ? { color: new THREE.Color(rng.pick(tint[kind])) } : {};
       for (let j = 0, n = rng.int(1, 4); j < n; j++) {
-        const p = stand(j ? `parked_${rng.pick(['taxi', 'hatch', 'auto'])}` : `parked_${kind}`, s + j * 5.4, side, edge ?? 7.6, turn, { ...paint, street: edge !== null }, 1.2);
+        if (j) kind = rng.pick(['taxi', 'hatch', 'auto', 'cab']);
+        const paint = tint[kind] ? { color: new THREE.Color(rng.pick(tint[kind])) } : {};
+        const p = stand(`parked_${kind}`, s + j * 5.4, side, edge ?? 7.6, turn, { ...paint, street: edge !== null }, 1.2);
         if (p) kit.block(p.x, p.z, 1.2);
       }
     }

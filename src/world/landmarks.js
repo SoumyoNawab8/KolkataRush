@@ -80,7 +80,7 @@ export function ecoParkGate(kit, s) {
   }
 }
 
-/** Technopolis on its real plot in Sector V, facing the road beyond the finish. */
+/** Technopolis on its real plot in Sector V, facing the road. */
 export function technopolis(kit, x, z, yaw) {
   const { mat, track } = kit;
   const g = kit.prop('technopolis', x, GROUND_Y + 0.15, z, yaw);
@@ -206,7 +206,7 @@ export function finishArch(kit, s) {
   const glow = new GeoBuilder();
   for (const z of [-0.8, 0.8]) glow.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(p.x * 0.965, p.y * 0.965, z))), 80, 0.1, 6), '#ffc21a');
   kit.mesh(glow.build(), mat.glow, { receive: false, parent: g });
-  const label = textPanel(1024, 160, { bg: '#0d1b33', border: '#ffc21a', items: [{ text: 'FINISH', size: 104, x: 0.22, y: 0.55, max: 0.34 }, { text: 'TECHNOPOLIS', size: 104, x: 0.69, y: 0.55, color: '#ffc21a', max: 0.5 }] });
+  const label = textPanel(1024, 160, { bg: '#0d1b33', border: '#ffc21a', items: [{ text: 'FINISH', size: 104, x: 0.22, y: 0.55, max: 0.34 }, { text: 'NICCO PARK', size: 104, x: 0.69, y: 0.55, color: '#ffc21a', max: 0.5 }] });
   const p = kit.mesh(new THREE.PlaneGeometry(11, 1.72), kit.signMaterial(label), { parent: g });
   p.position.set(0, 8.6, -0.9);
   p.rotation.y = Math.PI;

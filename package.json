@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Browser 3D street racer: Eco Park to Technopolis via Biswa Bangla Gate",
+  "description": "Browser 3D street racer: Eco Park to Nicco Park via Biswa Bangla Gate and Sector V",
   "scripts": {
     "start": "node tools/serve.mjs",
     "vendor": "node tools/vendor.mjs",

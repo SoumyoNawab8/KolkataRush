@@ -54,10 +54,16 @@ export class RouteMap {
       g.textBaseline = 'middle';
       for (const l of track.landmarks) {
         const [x, y] = this.map(l.x, l.z);
+        // Beside the pin, or above or below it where the road runs on to both sides.
+        if (l.label) {
+          const reach = g.measureText(l.name).width / 2 + 14;
+          g.textAlign = 'center';
+          g.fillText(l.name, Math.max(reach, Math.min(w - reach, x)), y + (l.label === 'above' ? -40 : 42));
+          continue;
+        }
         const left = x > w * 0.5;
         g.textAlign = left ? 'right' : 'left';
-        const last = l.at === 'finish';
-        g.fillText(l.name, last ? 30 : x + (left ? -28 : 28), last ? y - 40 : y);
+        g.fillText(l.name, x + (left ? -28 : 28), y);
       }
     }
     this.draw();

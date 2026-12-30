@@ -258,6 +258,16 @@ export const SEEN = {
   '2171,-12234': [6, 6, '#eef0f0', { shop: false }],
   '2079,-11601': [5, 7, '#e6d8bf', { shop: false }],
   '-38888,-4453': [5, 6, '#dfe0cc', { shop: false }],
+  // Beyond Technopolis: the old brown block at the switchyard, curved cream offices beside the flyover, and what stands by the park.
+  '-41548,-3089': [3, 6, '#9a7458', { shop: false, roof: '#6f5a4a' }],
+  '-44235,-579': [7, 7, '#efe3c6', { shop: false, base: '#8b6b52' }],
+  '-44733,-1365': [8, 7, '#f1e6cb', { shop: false }],
+  '-45092,-310': [9, 7, '#efe3c6', { shop: false }],
+  '-45599,-701': [6, 7, '#f1e6cb', { shop: false }],
+  '-46104,-292': [11, 4, '#8fc0bd', { shop: false }], // teal glass between brown bands
+  '-46985,32': [6, 7, '#eadcbc', { shop: false }],
+  '-48940,1553': [2, 6, '#e9e7df', { shop: false, roof: '#9aa3a6' }],
+  '-51928,6810': [3, 6, '#e6ecef', { shop: false, roof: '#4f7fa8' }],
 };
 
 /** Buildings that stand there but are missing from the map: [s, metres right of the player's line, length, depth, storeys, style, tint, options]. */

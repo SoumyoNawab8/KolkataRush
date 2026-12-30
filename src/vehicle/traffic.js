@@ -1,152 +1,49 @@
-// Ambient Kolkata traffic: yellow Ambassador taxis, blue-and-white buses, autos, hatchbacks and motorcycles.
-// Each type is one merged, vertex-coloured mesh drawn with a single InstancedMesh.
+// Ambient Kolkata traffic: Ambassador taxis, yellow cabs, state buses, minibuses, autos, hatchbacks and motorcycles.
+// The vehicles are modelled in Blender (tools/blender/build_vehicles.py). Each type is one vertex-coloured mesh and
+// its lamps, drawn with one InstancedMesh each, and the same again in a plainer model for those further off.
 
 import * as THREE from 'three';
-import { GeoBuilder } from '../world/geometry.js';
+import { mergeGeometries } from 'three';
+import { unpack } from '../world/models.js';
 import { weather } from '../world/shading.js';
-import { buildBody } from './bodywork.js';
 import { TUNING } from './physics.js';
 import { ridden } from './motorcycle.js';
+import * as BUILT from './vehicles.data.js';
 import { makeRng } from '../core/rng.js';
 
 const LANES = [-5.25, -1.75, 1.75, 5.25];
-const GLASS = '#10161d';
 
-function addWheels(b, list, r, w) {
-  for (const [x, z] of list) {
-    b.add(new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2).translate(x, r, z), '#131416');
-    b.add(new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.02, 10).rotateZ(Math.PI / 2).translate(x, r, z), '#a9adb0');
-  }
+let cache = null;
+
+/** One Blender model as body and lamps. extra: a second model that rides in it. */
+function built(name, length, width, mass, extra) {
+  cache ??= unpack(BUILT);
+  const parts = (far = '') => [...(cache[name + far] || cache[name]), ...(extra ? cache[extra + far] : [])];
+  const join = (list) => (list.length > 1 ? mergeGeometries(list) : list[0].clone());
+  const pick = (list) => ({
+    body: join(list.filter((p) => p.material !== 'glow').map((p) => p.geometry)),
+    lights: join(list.filter((p) => p.material === 'glow').map((p) => p.geometry)),
+  });
+  return { ...pick(parts()), far: pick(parts('_far')), length, width, mass };
 }
 
-function fromSpec(spec, paint) {
-  const b = new GeoBuilder();
-  const parts = buildBody({ lite: true, ...spec });
-  parts.paint.forEach((g) => b.add(g, paint));
-  parts.glass.forEach((g) => b.add(g, GLASS));
-  parts.dark.forEach((g) => b.add(g, '#0c0d0f'));
-  return b;
-}
+const ambassador = () => built('ambassador', 4.4, 1.66, 1100);
+const cab = () => built('cab', 3.65, 1.66, 950);
+const hatchback = () => built('hatch', 3.65, 1.66, 950);
+const bus = () => built('bus', 10.5, 2.5, 8000);
+const minibus = () => built('minibus', 7.3, 2.5, 5200);
+const auto = () => built('auto', 2.65, 1.3, 450);
+const drivenAuto = () => built('auto', 2.65, 1.3, 450, 'auto_driver');
+const coach = () => built('coach', 10.5, 2.5, 8000);
 
-/** Hindustan Ambassador: tall rounded cabin, pontoon wings, round lamps and a roof sign. */
-function ambassador() {
-  const wheels = [{ z: 1.3, y: 0.33, arch: 0.37 }, { z: -1.2, y: 0.33, arch: 0.36 }];
-  const b = fromSpec(
-    {
-      rear: -2.12, front: 2.12, inner: 0.52, wheels, crown: 2.2,
-      width: [[-2.12, 0.62], [-1.9, 0.76], [-1.2, 0.83], [0, 0.82], [1.3, 0.83], [1.9, 0.78], [2.12, 0.62]],
-      shoulder: [[-2.12, 0.72], [-1.6, 0.86], [-0.6, 0.93], [0.6, 0.93], [1.5, 0.88], [2.12, 0.72]],
-      centre: [[-2.12, 0.78], [-1.5, 1.0], [-0.8, 1.04], [0.7, 1.08], [1.5, 1.03], [2.0, 0.92], [2.12, 0.76]],
-      sill: [[-2.12, 0.36], [0, 0.26], [2.12, 0.36]],
-      cabin: {
-        from: -1.5, to: 0.95,
-        roof: [[-1.5, 1.02], [-1.15, 1.36], [-0.7, 1.52], [-0.1, 1.56], [0.4, 1.5], [0.72, 1.28], [0.95, 1.06]],
-        belt: [[-1.5, 0.6], [-0.7, 0.74], [0.5, 0.74], [0.95, 0.64]],
-        top: [[-1.5, 0.5], [-0.6, 0.57], [0.4, 0.57], [0.95, 0.56]],
-        glassSide: (z) => (z > -1.05 && z < -0.35) || (z > -0.24 && z < 0.5),
-        glassTop: (z) => z > 0.42 || z < -0.98,
-      },
-    },
-    '#f3b40c'
-  );
-  addWheels(b, [[0.7, 1.3], [-0.7, 1.3], [0.7, -1.2], [-0.7, -1.2]], 0.33, 0.18);
-  for (const z of [2.16, -2.16]) b.box(1.5, 0.1, 0.09, '#c9cdd0', 0, 0.48, z);
-  b.box(0.72, 0.2, 0.05, '#c9cdd0', 0, 0.68, 2.12);
-  b.box(1.66, 0.07, 2.6, '#1c1d1f', 0, 0.84, 0);
-  b.box(0.56, 0.17, 0.2, '#f7f7f2', 0, 1.65, -0.1);
-  b.box(0.44, 0.07, 0.21, '#1a1b1d', 0, 1.65, -0.1);
-  const l = new GeoBuilder();
-  for (const s of [-1, 1]) {
-    l.add(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 14).rotateX(Math.PI / 2).translate(s * 0.52, 0.74, 2.13), '#fff2cf');
-    l.box(0.09, 0.16, 0.04, '#d61408', s * 0.54, 0.68, -2.13);
-  }
-  return { body: b.build(), lights: l.build(), length: 4.3, width: 1.66, mass: 1100 };
-}
+/** The same vehicles standing at the kerb, their lamps out: one geometry each. */
+const still = (make) => () => {
+  const { body, lights } = make();
+  return mergeGeometries([body, lights]);
+};
+export const PARKED = Object.fromEntries(Object.entries({ taxi: ambassador, cab, hatch: hatchback, auto, minibus, coach }).map(([name, make]) => [name, still(make)]));
 
-function hatchback() {
-  const wheels = [{ z: 1.18, y: 0.31, arch: 0.35 }, { z: -1.2, y: 0.31, arch: 0.35 }];
-  const b = fromSpec(
-    {
-      rear: -1.82, front: 1.86, inner: 0.55, wheels,
-      width: [[-1.82, 0.74], [-1.5, 0.83], [0, 0.84], [1.3, 0.82], [1.86, 0.64]],
-      shoulder: [[-1.82, 0.9], [-0.5, 0.94], [0.8, 0.88], [1.5, 0.78], [1.86, 0.62]],
-      centre: [[-1.82, 0.94], [-0.5, 1.0], [0.9, 0.98], [1.6, 0.84], [1.86, 0.66]],
-      sill: [[-1.82, 0.34], [0, 0.22], [1.86, 0.24]],
-      cabin: {
-        from: -1.78, to: 1.0,
-        roof: [[-1.78, 1.04], [-1.5, 1.36], [-0.9, 1.5], [0, 1.52], [0.4, 1.42], [1.0, 1.0]],
-        belt: [[-1.78, 0.7], [-0.5, 0.78], [1, 0.68]],
-        top: [[-1.78, 0.6], [0, 0.6], [1, 0.6]],
-        glassSide: (z) => (z > -1.35 && z < -0.4) || (z > -0.3 && z < 0.62),
-        glassTop: (z) => z > 0.34 || z < -1.42,
-      },
-    },
-    '#ffffff'
-  );
-  addWheels(b, [[0.72, 1.18], [-0.72, 1.18], [0.72, -1.2], [-0.72, -1.2]], 0.31, 0.19);
-  b.box(1.0, 0.16, 0.05, '#0d0e10', 0, 0.42, 1.85);
-  b.box(1.5, 0.2, 0.08, '#16181a', 0, 0.42, -1.82);
-  const l = new GeoBuilder();
-  for (const s of [-1, 1]) {
-    l.box(0.3, 0.12, 0.05, '#fff6e0', s * 0.52, 0.64, 1.8, -0.3, s * 0.4);
-    l.box(0.12, 0.26, 0.04, '#d61408', s * 0.68, 0.84, -1.83);
-  }
-  return { body: b.build(), lights: l.build(), length: 3.7, width: 1.68, mass: 950 };
-}
-
-/** State bus in white over blue with a lit destination board. */
-function bus() {
-  const b = new GeoBuilder();
-  const blue = '#1f62b8';
-  const white = '#eef1f2';
-  b.box(2.5, 1.15, 10, blue, 0, 1.0, 0);
-  b.box(2.5, 0.16, 10.02, '#f7b90a', 0, 1.62, 0);
-  b.box(2.44, 1.05, 9.9, GLASS, 0, 2.2, 0);
-  b.box(2.5, 0.55, 10, white, 0, 2.95, 0);
-  b.box(2.3, 0.16, 9.6, '#dfe4e7', 0, 3.28, 0);
-  b.box(1.5, 0.28, 2, '#c4cacf', 0, 3.45, -1.5);
-  for (let i = -4; i <= 4; i++) for (const s of [-1, 1]) b.box(0.05, 1.06, 0.14, white, s * 1.23, 2.2, i * 1.12);
-  for (const s of [-1, 1]) for (const z of [-4.94, 4.94]) b.box(0.16, 1.1, 0.12, white, s * 1.17, 2.2, z);
-  b.box(2.52, 0.34, 0.2, '#22262b', 0, 0.55, 4.96);
-  b.box(2.52, 0.34, 0.2, '#22262b', 0, 0.55, -4.96);
-  addWheels(b, [[1.08, 3.2], [-1.08, 3.2], [1.08, -2.9], [-1.08, -2.9]], 0.48, 0.3);
-  const l = new GeoBuilder();
-  l.box(1.7, 0.3, 0.04, '#ff9a1f', 0, 2.95, 5.02);
-  l.box(1.2, 0.24, 0.04, '#ff9a1f', 0, 2.95, -5.02);
-  for (const s of [-1, 1]) {
-    l.box(0.34, 0.2, 0.05, '#fff2cf', s * 0.92, 0.95, 5.02);
-    l.box(0.18, 0.46, 0.05, '#d61408', s * 1.08, 1.2, -5.02);
-  }
-  return { body: b.build(), lights: l.build(), length: 10, width: 2.5, mass: 8000 };
-}
-
-/** Green-and-yellow auto-rickshaw. */
-function auto() {
-  const b = new GeoBuilder();
-  const g = '#0f7a3c';
-  const y = '#f7c313';
-  b.box(1.24, 0.62, 1.5, g, 0, 0.68, -0.5);
-  b.box(0.95, 0.12, 1, '#17191b', 0, 0.42, 0.6);
-  b.add(new THREE.CylinderGeometry(0.42, 0.56, 0.72, 14, 1, false, -Math.PI / 2, Math.PI).translate(0, 0.76, 0.85), g);
-  b.box(1.02, 0.6, 0.05, GLASS, 0, 1.36, 0.86, -0.18);
-  b.add(new THREE.CylinderGeometry(0.66, 0.66, 2.2, 18, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).scale(1, 0.42, 1).translate(0, 1.6, -0.15), y);
-  b.box(1.28, 0.66, 0.05, y, 0, 1.3, -1.22);
-  b.box(0.6, 0.28, 0.06, GLASS, 0, 1.42, -1.23);
-  for (const s of [-1, 1]) {
-    b.bar([s * 0.56, 0.9, 0.85], [s * 0.6, 1.66, 0.75], 0.03, '#1b1c1e', 5);
-    b.bar([s * 0.6, 0.9, 0.1], [s * 0.6, 1.66, 0.1], 0.03, '#1b1c1e', 5);
-  }
-  b.box(1.1, 0.3, 0.4, '#27292c', 0, 1.0, -0.7);
-  addWheels(b, [[0.58, -0.8], [-0.58, -0.8], [0, 1.1]], 0.23, 0.12);
-  const l = new GeoBuilder();
-  l.add(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 12).rotateX(Math.PI / 2).translate(0, 0.94, 1.4), '#fff2cf');
-  for (const s of [-1, 1]) l.box(0.1, 0.12, 0.04, '#d61408', s * 0.52, 0.86, -1.27);
-  return { body: b.build(), lights: l.build(), length: 2.7, width: 1.3, mass: 450 };
-}
-
-/** The same vehicles standing at the kerb. */
-export const PARKED = { taxi: ambassador, hatch: hatchback, auto };
-
+const PLAIN_FROM = 55; // metres from the player at which the plainer model takes over
 const HATCH_COLORS = ['#ecebe6', '#dfe0de', '#c9ccd0', '#f1f0ec', '#8c1d18', '#23364f', '#ecebe6', '#4b5157', '#7a5a3a', '#14532d'];
 
 /**
@@ -188,30 +85,36 @@ export class Traffic {
     const alone = ridden('#a3170f', { shirt: '#d9dce0', trousers: '#2b3442', skin: '#8a5a3c', helmet: '#b51d16' });
     const pair = ridden('#15171a', { shirt: '#3f6ea3', trousers: '#4a4438', skin: '#7a4e33', helmet: '#17181a' }, { shirt: '#c9822e', trousers: '#23252b', skin: '#94643f', helmet: null });
     this.types = [
-      { ...ambassador(), weight: 0.22, speed: [12, 17], count: 10 },
-      { ...hatchback(), weight: 0.31, speed: [14, 20], count: 14, tint: true },
-      { ...bus(), weight: 0.11, speed: [9, 13], count: 6 },
-      { ...auto(), weight: 0.13, speed: [8, 12], count: 7 },
-      { ...alone, weight: 0.13, speed: [11, 17], count: 8, material: cloth },
-      { ...pair, weight: 0.1, speed: [10, 15], count: 6, material: cloth },
+      { ...ambassador(), weight: 0.17, speed: [12, 17], count: 8 },
+      { ...cab(), weight: 0.12, speed: [13, 18], count: 7 },
+      { ...hatchback(), weight: 0.23, speed: [14, 20], count: 12, tint: true },
+      { ...bus(), weight: 0.09, speed: [9, 13], count: 5 },
+      { ...minibus(), weight: 0.06, speed: [10, 14], count: 4 },
+      { ...drivenAuto(), weight: 0.14, speed: [8, 12], count: 7 },
+      { ...alone, weight: 0.11, speed: [11, 17], count: 8, material: cloth },
+      { ...pair, weight: 0.08, speed: [10, 15], count: 6, material: cloth },
     ];
     for (const t of this.types) {
-      t.dents = new THREE.InstancedBufferAttribute(new Float32Array(t.count * 4), 4).setUsage(THREE.DynamicDrawUsage);
-      t.body.setAttribute('aDent', t.dents);
-      t.mesh = new THREE.InstancedMesh(t.body, t.material || this.material, t.count);
-      t.lamp = new THREE.InstancedMesh(t.lights, mats.glow, t.count);
-      t.mesh.castShadow = t.mesh.receiveShadow = true;
-      for (const m of [t.mesh, t.lamp]) {
-        m.frustumCulled = false;
-        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        scene.add(m);
-      }
-      const white = new THREE.Color('#fff');
-      for (let i = 0; i < t.count; i++) {
-        if (t.tint) t.mesh.setColorAt(i, white);
-        t.lamp.setColorAt(i, white);
-      }
+      t.draws = [t, t.far].filter(Boolean).map(({ body, lights }) => {
+        const dents = new THREE.InstancedBufferAttribute(new Float32Array(t.count * 4), 4).setUsage(THREE.DynamicDrawUsage);
+        body.setAttribute('aDent', dents);
+        const mesh = new THREE.InstancedMesh(body, t.material || this.material, t.count);
+        const lamp = new THREE.InstancedMesh(lights, mats.glow, t.count);
+        mesh.castShadow = mesh.receiveShadow = true;
+        for (const m of [mesh, lamp]) {
+          m.frustumCulled = false;
+          m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          scene.add(m);
+        }
+        const white = new THREE.Color('#fff');
+        for (let i = 0; i < t.count; i++) {
+          if (t.tint) mesh.setColorAt(i, white);
+          lamp.setColorAt(i, white);
+        }
+        return { mesh, lamp, dents, n: 0 };
+      });
     }
+    this.focus = 0; // where the player is, for choosing between the two models
     this.cars = [];
     this.gain = new THREE.Color();
     this.dummy = new THREE.Object3D();
@@ -254,6 +157,7 @@ export class Traffic {
 
   reset(playerS) {
     this.cars = [];
+    this.focus = playerS;
     const { finishS } = this.track;
     for (let i = 0; i < this.near; i++) this.#spawn(false, playerS + 130, Math.min(playerS + 720, finishS - 60));
     for (let i = 0; i < this.far; i++) this.#spawn(true, Math.max(20, playerS - 60), playerS + 700);
@@ -263,6 +167,7 @@ export class Traffic {
   update(dt, player, rivals = []) {
     const { track } = this;
     const ps = player.s;
+    this.focus = ps;
     const racers = [player, ...rivals];
     const keep = (c) => (c.oncoming ? c.s > ps - 70 && c.s > 12 : c.s > ps - 60 && c.s < track.length - 20);
     this.cars = this.cars.filter(keep);
@@ -415,7 +320,7 @@ export class Traffic {
   }
 
   get meshes() {
-    return this.types.flatMap((t) => [t.mesh, t.lamp]);
+    return this.types.flatMap((t) => t.draws.flatMap((d) => [d.mesh, d.lamp]));
   }
 
   /** Where the vehicles closest to a point stand, as last drawn. */
@@ -426,11 +331,12 @@ export class Traffic {
 
   /** Writes instance transforms. extrapolate = seconds since the last physics step. */
   render(extrapolate) {
-    for (const t of this.types) t.n = 0;
+    for (const t of this.types) for (const d of t.draws) d.n = 0;
     const { dummy, pose, track } = this;
     for (const c of this.cars) {
       const t = c.type;
-      if (t.n >= t.count) continue;
+      const d = t.draws[Math.abs(c.s - this.focus) < PLAIN_FROM ? 0 : t.draws.length - 1];
+      if (d.n >= t.count) continue;
       const path = c.oncoming ? track.O : track.P;
       const s = c.s + (c.oncoming ? -c.speed : c.speed) * extrapolate;
       // Oncoming cars drive the O path backwards; both paths share sample indices, not arc lengths.
@@ -442,20 +348,22 @@ export class Traffic {
       dummy.rotateX((c.oncoming ? 1 : -1) * Math.atan(pose.slope));
       if (c.lean) dummy.rotateZ(c.lean);
       dummy.updateMatrix();
-      t.mesh.setMatrixAt(t.n, dummy.matrix);
-      t.lamp.setMatrixAt(t.n, dummy.matrix);
-      t.dents.setXYZW(t.n, ...c.dent);
+      d.mesh.setMatrixAt(d.n, dummy.matrix);
+      d.lamp.setMatrixAt(d.n, dummy.matrix);
+      d.dents.setXYZW(d.n, ...c.dent);
       // Hazard lamps blink on a car that has been hit; a wreck's are half dead.
       const blink = c.hit > 0 || c.wreck > 0.5 ? (Math.sin((this.clock || 0) * 9) > 0 ? 1.5 : 0.12) : 1;
-      t.lamp.setColorAt(t.n, this.gain.setScalar(blink * (1 - c.wreck * 0.6)));
-      if (t.tint) t.mesh.setColorAt(t.n, c.color);
-      t.n++;
+      d.lamp.setColorAt(d.n, this.gain.setScalar(blink * (1 - c.wreck * 0.6)));
+      if (t.tint) d.mesh.setColorAt(d.n, c.color);
+      d.n++;
     }
-    for (const t of this.types) {
-      t.mesh.count = t.lamp.count = t.n;
-      t.mesh.instanceMatrix.needsUpdate = t.lamp.instanceMatrix.needsUpdate = true;
-      t.dents.needsUpdate = t.lamp.instanceColor.needsUpdate = true;
-      if (t.tint) t.mesh.instanceColor.needsUpdate = true;
+    for (const t of this.types) for (const { mesh, lamp, dents, n } of t.draws) {
+      mesh.count = lamp.count = n;
+      mesh.visible = lamp.visible = n > 0;
+      if (!n) continue;
+      mesh.instanceMatrix.needsUpdate = lamp.instanceMatrix.needsUpdate = true;
+      dents.needsUpdate = lamp.instanceColor.needsUpdate = true;
+      if (t.tint) mesh.instanceColor.needsUpdate = true;
     }
   }
 }

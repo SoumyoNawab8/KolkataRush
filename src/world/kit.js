@@ -78,7 +78,7 @@ export class CityKit {
     this.covers = []; // stretches of road with a roof over them, where no rain falls
     this.lampSpots = []; // positions real point lights may jump to
     this.crowd = new Crowd(scene, this);
-    this.blocked = []; // footprints already taken by buildings and landmarks
+    this.blocked = new Map(); // footprints already taken by buildings and landmarks
     this.animated = [];
     this.waters = [];
     this.signalGain = 1.5;
@@ -197,7 +197,7 @@ export class CityKit {
   }
 
   /** Both carriageways, kerbs, footpaths, median, fences and any elevated sections. openings: { L, R } lists of [s, half width]. */
-  road({ openings = { L: [], R: [] }, medianFence = () => false, medianRail = () => false, farRail = () => false, bridge = () => false, yellow = () => false, cream = () => false } = {}) {
+  road({ openings = { L: [], R: [] }, medianFence = () => false, medianRail = () => false, farRail = () => false, bridge = () => false, yellow = () => false, cream = () => false, nearRail = () => true } = {}) {
     const { P, O, half, length } = this.track;
     const { mat } = this;
     const lampS = P.s;
@@ -238,6 +238,7 @@ export class CityKit {
     for (let s = 3; s < length - 3; s += 3) {
       const i = P.indexAt(s);
       if (raised(i) || bridge(s)) continue;
+      if (!nearRail(s)) continue;
       if (openL(i) || openL(Math.min(P.n - 1, i + 1))) this.inst.add('barricade', this.matrix(s, -half - 0.7, { yaw: Math.PI / 2, y: 0.02 }), s);
       else this.inst.add(cream(s) && (s / 3) % 6 > 1 ? 'fence_cream' : 'fence', this.matrix(s, -half - 0.6, { yaw: Math.PI / 2, y: 0.2 }), s);
     }
@@ -428,7 +429,7 @@ export class CityKit {
         const [nx, nz] = [(-(bz - az) / l) * (w / 2), ((bx - ax) / l) * (w / 2)];
         const y = GROUND_Y + 0.07;
         pos.push(ax - nx, y, az - nz, ax + nx, y, az + nz, bx - nx, y, bz - nz, ax + nx, y, az + nz, bx + nx, y, bz + nz, bx - nx, y, bz - nz);
-        this.blocked.push([(ax + bx) / 2, (az + bz) / 2, l * 0.6 + 2]);
+        this.block((ax + bx) / 2, (az + bz) / 2, l * 0.6 + 2);
       }
     }
     const g = new THREE.BufferGeometry();
@@ -440,7 +441,11 @@ export class CityKit {
   }
 
   inWater(x, z) {
-    for (let i = 0; i < this.waters.length; i += 2) if (inside(this.waters[i], x, z)) return true;
+    for (let i = 0; i < this.waters.length; i += 2) {
+      const pts = this.waters[i];
+      const b = (pts.box ??= new THREE.Box2().setFromPoints(pts));
+      if (x >= b.min.x && x <= b.max.x && z >= b.min.y && z <= b.max.y && inside(pts, x, z)) return true;
+    }
     return false;
   }
 
@@ -664,7 +669,7 @@ export class CityKit {
   // ------------------------------------------------------------ metro
 
   /** Elevated line along [x, z, deck height] points, with piers kept off the carriageways. */
-  viaduct(points, { stations = [], bay = 20, reach = 70 } = {}) {
+  viaduct(points, { stations = [], bay = 20, reach = 70, face = this.mat.peach } = {}) {
     const { track, mat } = this;
     const col = (k) => Float32Array.from(points, (p) => p[k]);
     const line = new Path(col(0), col(1), points[0].length > 2 ? col(2) : new Float32Array(points.length).fill(9.4));
@@ -672,8 +677,8 @@ export class CityKit {
     const belly = [[4.3, -0.28], [2.7, -0.6], [1.95, -2.2], [-1.95, -2.2], [-2.7, -0.6], [-4.3, -0.28]];
     this.mesh(sweep(line, deck, { vScale: 10, uScale: 10 }), mat.viaduct, { cast: true });
     this.mesh(sweep(line, belly, { vScale: 10, uScale: 10 }), mat.viaduct, { cast: true });
-    this.mesh(sweep(line, [[-4.3, -0.28], [-4.3, 0.95]], { vScale: 10, uScale: 10 }), mat.peach, { cast: true });
-    this.mesh(sweep(line, [[4.3, 0.95], [4.3, -0.28]], { vScale: 10, uScale: 10 }), mat.peach, { cast: true });
+    this.mesh(sweep(line, [[-4.3, -0.28], [-4.3, 0.95]], { vScale: 10, uScale: 10 }), face, { cast: true });
+    this.mesh(sweep(line, [[4.3, 0.95], [4.3, -0.28]], { vScale: 10, uScale: 10 }), face, { cast: true });
 
     // Handrail along both parapets, with a lamp post here and there.
     const rail = { vScale: 2, skip: null };
@@ -865,11 +870,23 @@ export class CityKit {
   // ------------------------------------------------------------ buildings
 
   block(x, z, r) {
-    this.blocked.push([x, z, r]);
+    const spot = [x, z, r];
+    this.#squares(x, z, r, (key) => {
+      if (!this.blocked.has(key)) this.blocked.set(key, []);
+      this.blocked.get(key).push(spot);
+    });
+  }
+
+  /** Calls f with every 16 m square that a circle may touch, until f returns true. */
+  #squares(x, z, r, f) {
+    for (let i = Math.floor((x - r) / 16); i <= Math.floor((x + r) / 16); i++) {
+      for (let j = Math.floor((z - r) / 16); j <= Math.floor((z + r) / 16); j++) if (f(i * 65536 + j)) return true;
+    }
+    return false;
   }
 
   isBlocked(x, z, r) {
-    return this.blocked.some(([bx, bz, br]) => (bx - x) ** 2 + (bz - z) ** 2 < (br + r) ** 2);
+    return this.#squares(x, z, r, (key) => this.blocked.get(key)?.some(([bx, bz, br]) => (bx - x) ** 2 + (bz - z) ** 2 < (br + r) ** 2));
   }
 
   /** One building made of stacked facade boxes plus rooftop detail. All sizes snap to 3.5 m bays. */

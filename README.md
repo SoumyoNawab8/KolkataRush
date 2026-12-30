@@ -1,7 +1,8 @@
 # Kolkata Rush
 
-A 3D street racer for the browser. Map 1 follows the real road for 5.5 km: from Eco Park Gate 1 down
-Biswa Bangla Sarani, under Biswa Bangla Gate, past Nazrul Tirtha and over the bridge into Sector V, to Technopolis.
+A 3D street racer for the browser. Map 1 follows the real road for 8 km: from Eco Park Gate 1 down
+Biswa Bangla Sarani, under Biswa Bangla Gate, past Nazrul Tirtha and over the bridge into Sector V, by Technopolis, over
+the Nabadiganta flyover and along the Nalban lake to the gate of Nicco Park.
 
 The road line, carriageways, side roads, water, metro viaduct and building footprints come from OpenStreetMap.
 Models and the sky are built by Blender scripts in `tools/blender`; textures are painted in code. All of it is
@@ -9,15 +10,21 @@ packed into JavaScript, so the game makes no network requests.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the
 Open Database License (ODbL). Google Street View was used only as something to look at; none of its images or data
-are in the project. 253 of the 2,181 buildings have the height, colour and kind of front seen
-there (`src/tracks/data/street-view.js`). They are the ones that count from the road: together with the landmarks they
-make up roughly 92 per cent of the building front a driver sees ahead. Heights were worked out from the angle of the
+are in the project. 262 of the roughly 2,440 buildings have the height, colour and kind of front seen
+there (`src/tracks/data/street-view.js`). They are the ones that count from the road: as far as
+Technopolis they and the landmarks make up roughly 92 per cent of the building front a driver sees ahead. Beyond it fewer are matched
+one by one, because trees, walls and the two viaducts hide most of them. Heights were worked out from the angle of the
 roof line, so they are good to a storey or two. Where trees or the viaduct hide a front, its height and colour are judged
 from the little that shows. Their windows are still drawn from nine general patterns, not copied one by one, and the
 buildings behind them, shop signs, adverts and single trees are typical of the area. OpenStreetMap lists no traffic
 lights here, so signals are placed at the mapped junctions. The clock tower and painted gate at City Square, Viveka Tirtha, a petrol station (under an invented name), the long glass office behind it, the arched gate of the Animikha estate with the subway canopy beside it, the police
 cabin and the garden at Eco Park Gate 1 are modelled one by one in `src/world/townPlaces.js`. The metro station beside Technopolis is
 still a bare concrete frame, as in the pictures taken there.
+
+The last 2.5 km, from Technopolis to Nicco Park, have their own places in `src/world/saltLakePlaces.js`: the row of small shops
+and the painted garden walls after Technopolis, the blue pump houses, the sharp bend, the two metro stations of Sector V with
+the truss and portals that carry both lines, the flyover, the station by the Nalban lake, the food stalls, and the white gate of
+the amusement park with its forecourt, hawkers, coaster and waiting coaches. Shop, brand and company names are altered.
 
 ## Play
 
@@ -66,6 +73,13 @@ highest top speed and the slowest start, and *Jonaki*, an electric hypercar that
 paint. The other three race against you. Their shapes, lamps and handling are in `src/vehicle/designs.js`. Rivals drive with the same physics as you, look for a way
 through the traffic, dent when hit and can be pushed around. When they get far ahead they ease off, and over the last 280 m
 nobody waits. Your place and the gap to the next car are beside the clock.
+
+## Traffic
+
+The traffic is what drives in Kolkata, modelled in Blender (`tools/blender/build_vehicles.py`): the yellow Ambassador taxi with
+its chrome and blue stripe, the taller new yellow cab with the skyline along its doors, the blue state bus, the maroon minibus, the
+green and yellow auto with its driver, private hatchbacks in many colours, and motorcycles. A plainer model of each is drawn from
+55 m on. Lettering, routes and number plates are made up. How many of each there are is in `src/vehicle/traffic.js`.
 
 ## Damage
 
@@ -146,6 +160,7 @@ The table shows each tier with nothing given up.
 | Medium | 1.25 | 1024, soft | Quarter size, 200 m | Live, 128 px | Fewer samples | 70% |
 | Low | 1 | Contact shadow only | No | Sky and a painted skyline | No (tone mapping only) | 42% |
 
+These figures were taken before the map went on from Technopolis to Nicco Park and before the traffic was remodelled.
 Full laps driven by the autopilot on a laptop with Intel Iris Xe graphics in a 958 x 842 window, where *Auto* picks High.
 High and Ultra had given up all four steps of extras here:
 
@@ -200,12 +215,14 @@ tools/blender/            builds the models and the sky
 1. Export the OpenStreetMap ways around the road as Overpass JSON. `tools/map/build_map.py` turns that into a file like
    `src/tracks/data/new-town.js`. It is written for this corridor, so set the way ids and origin at the top of
    the script for a new road.
-2. Copy `src/tracks/ecopark-technopolis.js`; change the data import, `id`, `name`, `checkpoints` and `landmarks`.
+2. Copy `src/tracks/ecopark-niccopark.js`; change the data import, `id`, `name`, `checkpoints` and `landmarks`.
 3. In `build(kit)`, dress the route with the kit. New landmarks go in `src/world/landmarks.js`.
 4. Add it to `TRACKS` in `src/tracks/index.js`. The menu currently loads the first entry; choosing between maps
    needs a selector in `src/ui/ui.js`.
 
-The road mesh, barriers, traffic, minimap and progress bar all follow from the track file.
+The road mesh, barriers, traffic, minimap and progress bar all follow from the track file. To lengthen a map, as was done here with
+`tools/map/build_nicco.py`, make a second data file that starts where the first one ends and put them together with
+`joinMaps` in `src/tracks/data/join.js`.
 
 ## Publish
 
@@ -221,7 +238,7 @@ npm install
 npm run build
 ```
 
-`npm run vendor` regenerates `vendor/three.js`. The models, sky, trees and people need Blender 5 (`blender` is its executable):
+`npm run vendor` regenerates `vendor/three.js`. The models, sky, trees, people and traffic need Blender 5 (`blender` is its executable):
 
 ```
 blender -b -P tools/blender/build_models.py
@@ -229,6 +246,7 @@ blender -b -P tools/blender/build_sky.py
 blender -b -P tools/blender/build_foliage.py
 blender -b -P tools/blender/build_trees.py
 blender -b -P tools/blender/build_people.py
+blender -b -P tools/blender/build_vehicles.py
 ```
 
 To test a route, open `http://localhost:5173/?debug` and run this in the console:

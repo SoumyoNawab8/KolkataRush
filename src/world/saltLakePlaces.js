@@ -1,0 +1,1203 @@
+// The road from Technopolis to Nicco Park, modelled from what stands there: the walls and gatehouses of Sector V,
+// the bend by the canal with its pump houses, the two metro stations over the road, the Nabadiganta flyover past the
+// curved offices, Nalban station, and the park's entrance with everything that is sold in front of it.
+// Shops, banks and companies carry invented or slightly altered names.
+
+import * as THREE from 'three';
+import { GeoBuilder, LAMP_SPACING, sweep } from './geometry.js';
+import { BENGALI_FONT, SIGN_FONT, textPanel } from './textures.js';
+import { GROUND_Y } from './kit.js';
+import { Site, overDeck, powerLine, prism, siteFence } from './places.js';
+import { makeRng } from '../core/rng.js';
+
+const PATH = 0.2; // height of the footpath
+const M = () => new THREE.Matrix4();
+
+// ------------------------------------------------------------------ helpers
+
+/** Lat, seen from the player's carriageway, of a point beyond one kerb or the other. */
+const beyond = (kit, s, side, lat) => (side === 'left' ? -(kit.track.half + lat) : kit.track.half * 3 + 0.64 + kit.medianGap[kit.track.P.indexAt(s)] + lat);
+
+/** Building site beside the road whose front (+z) looks at the traffic. lat: metres from the kerb. */
+const facing = (kit, s, side, lat, opts = {}) => new Site(kit, s, beyond(kit, s, side, lat), { yaw: side === 'left' ? -Math.PI / 2 : Math.PI / 2, ...opts });
+
+/** Collects world-space geometry along the road and hands it over in stretches, one mesh per material. */
+class Strip {
+  constructor(kit) {
+    this.kit = kit;
+    this.sets = new Map();
+  }
+
+  /** Pen that draws in the frame of matrix m, into the stretch around s. */
+  pen(mat, s, m) {
+    const key = `${mat}:${Math.floor(s / 160)}`;
+    if (!this.sets.has(key)) this.sets.set(key, new GeoBuilder());
+    const b = this.sets.get(key);
+    return {
+      add: (g, c, local = null) => b.add(local ? g.applyMatrix4(local) : g, c, m),
+      box: (w, h, d, c, x, y, z, rx = 0, ry = 0, rz = 0) => b.add(new THREE.BoxGeometry(w, h, d).applyMatrix4(M().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)), c, m),
+      cyl: (r0, r1, h, c, x, y, z, seg = 10) => b.add(new THREE.CylinderGeometry(r0, r1, h, seg).translate(x, y, z), c, m),
+      bar: (p, q, r, c, seg = 5) => {
+        const t = new GeoBuilder().bar(p, q, r, c, seg);
+        b.add(t.list[0], c, m);
+      },
+    };
+  }
+
+  /** Steps along one side of the road and calls draw(pen, k, s) with +z towards the traffic and x along it. */
+  along(from, to, side, lat, step, draw, { y = GROUND_Y, clear = 0.4 } = {}) {
+    const { kit } = this;
+    const { P, O, half } = kit.track;
+    const path = side === 'left' ? P : O;
+    let k = 0;
+    for (let s = from; s < to; s += step, k++) {
+      const i = P.indexAt(s);
+      const at = path === O ? O.s[i] : s;
+      const l = (side === 'left' ? -1 : 1) * (half + lat);
+      const p = path.at(at, l);
+      if (P.y[i] > 0.12 || (side === 'left' ? kit.openL : kit.openR)(i) || (lat > 5 && kit.onStreet(p.x, p.z)) || (clear && kit.isBlocked(p.x, p.z, clear))) continue;
+      const m = kit.matrix(at, l, { path, y, yaw: side === 'left' ? -Math.PI / 2 : Math.PI / 2 });
+      draw((mat) => this.pen(mat, s, m), k, s);
+    }
+  }
+
+  done() {
+    for (const [key, b] of this.sets) {
+      if (b.empty) continue;
+      const [mat, k] = key.split(':');
+      this.kit.chunk(b.build(), this.kit.mat[mat], k * 160 - 200, k * 160 + 360, { cast: mat !== 'glow' });
+    }
+  }
+}
+
+/** Texture painted by hand on a canvas. */
+function painted(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Painted picture on a wall, lit like the wall itself. */
+function picture(kit, g, map, w, h, x, y, z, ry = 0, { transparent = false } = {}) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.86, transparent, alphaTest: transparent ? 0.3 : 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  kit.chunk(new THREE.PlaneGeometry(w, h).rotateY(ry).translate(x, y, z).applyMatrix4(g.matrix), m, g.s - g.reach, g.s + g.reach);
+}
+
+const letters = (g, text, size, x, y, color, { bengali = false, weight = 700, max = undefined, align = 'center' } = {}) => {
+  g.font = `${weight} ${size}px ${bengali ? BENGALI_FONT : SIGN_FONT}`;
+  g.textAlign = align;
+  g.textBaseline = 'middle';
+  g.fillStyle = color;
+  g.fillText(text, x, y, max);
+};
+
+// ------------------------------------------------------------------ walls and fences
+
+const WALLS = {
+  /** White panels with a raised orange field, banded pillars and black railings on a scalloped top. */
+  garden: [3.2, (on, k) => {
+    const b = on('trim');
+    b.box(3.2, 1.5, 0.2, '#ebe8df', 0, 0.75, 0);
+    b.box(2.1, 0.8, 0.06, '#d9742a', 0, 0.85, 0.12);
+    b.box(1.8, 0.55, 0.05, '#e58a3c', 0, 0.85, 0.15);
+    b.box(3.2, 0.12, 0.3, '#d9742a', 0, 0.06, 0);
+    b.box(0.42, 2.1, 0.42, '#e9e4d6', 1.6, 1.05, 0);
+    for (const y of [0.35, 0.95, 1.55]) b.box(0.45, 0.16, 0.45, '#d9742a', 1.6, y, 0);
+    b.box(0.54, 0.12, 0.54, '#c9c3b4', 1.6, 2.13, 0);
+    for (let i = 0; i < 11; i++) {
+      const x = -1.35 + i * 0.27;
+      const h = 0.72 - 0.34 * Math.cos((x / 1.45) * (Math.PI / 2));
+      on('paint').box(0.03, h, 0.03, '#1c1d1f', x, 1.5 + h / 2, 0);
+    }
+    on('paint').box(2.8, 0.04, 0.04, '#1c1d1f', 0, 1.82, 0);
+    return k;
+  }],
+  pink: [4, (on, k) => {
+    const b = on('trim');
+    b.box(4, 1.9, 0.18, k % 3 ? '#dcb9ac' : '#d6b1a4', 0, 0.95, 0);
+    b.box(0.34, 2.05, 0.34, '#cfa698', 2, 1.02, 0);
+    b.box(4, 0.1, 0.3, '#c99f91', 0, 1.95, 0);
+    b.box(4, 0.35, 0.22, '#a98a80', 0, 0.17, 0);
+  }],
+  /** Boundary wall painted in fields of teal and red with white figures. */
+  mural: [3.6, (on, k) => {
+    const b = on('trim');
+    const [bg, fg] = [['#1f7f83', '#f0c83a'], ['#b7372c', '#f3eee0'], ['#2b8f8a', '#f3eee0'], ['#c4532b', '#1f6f78']][k % 4];
+    b.box(3.6, 2.1, 0.2, bg, 0, 1.05, 0);
+    b.box(3.6, 0.12, 0.3, '#e8e2d2', 0, 2.14, 0);
+    b.box(3.6, 0.1, 0.22, fg, 0, 0.32, 0);
+    for (let i = 0; i < 5; i++) b.add(new THREE.CircleGeometry(0.17, 10).translate(-1.4 + i * 0.7, 1.72, 0.105), fg);
+    // Dancers in the manner of folk scrolls.
+    for (const x of [-0.95, 0, 0.95]) {
+      const lean = ((k + Math.round(x * 2)) % 3) * 0.16 - 0.16;
+      b.add(new THREE.CircleGeometry(0.13, 12).translate(x + lean, 1.38, 0.106), fg);
+      b.add(new THREE.CircleGeometry(0.36, 3, Math.PI / 2).translate(x, 0.82, 0.106), fg);
+      for (const e of [-1, 1]) b.box(0.42, 0.055, 0.01, fg, x + e * 0.26 + lean, 1.16, 0.105, 0, 0, e * 0.7);
+    }
+  }],
+  stone: [3, (on, k) => {
+    const b = on('trim');
+    b.box(3, 1.35, 0.32, '#8f9089', 0, 0.67, 0);
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 5; i++) {
+      const c = ['#9b9c94', '#84867f', '#a5a59b', '#7b7d77'][(i * 7 + r * 3 + k) % 4];
+      b.box(0.56, 0.29, 0.1, c, -1.2 + i * 0.6 + (r % 2 ? 0.14 : -0.06), 0.18 + r * 0.33, 0.16);
+    }
+    b.box(3, 0.1, 0.42, '#6f716c', 0, 1.4, 0);
+    const r = on('paint');
+    for (let i = 0; i < 12; i++) r.box(0.03, 0.85, 0.03, '#17181a', -1.4 + i * 0.25, 1.85, 0);
+    for (const y of [1.55, 2.2]) r.box(3, 0.045, 0.045, '#17181a', 0, y, 0);
+  }],
+  /** White wall with grey framed panels, a dark diamond in each, and barbed wire on forked posts. */
+  diamond: [2.8, (on) => {
+    const b = on('trim');
+    b.box(2.8, 2.1, 0.2, '#e9e9e4', 0, 1.05, 0);
+    b.box(2.3, 1.4, 0.05, '#9b9d9c', 0, 1.12, 0.11);
+    b.box(2.1, 1.2, 0.05, '#dcdcd6', 0, 1.12, 0.125);
+    b.add(new THREE.CircleGeometry(0.46, 4).scale(1.25, 1, 1).translate(0, 1.12, 0.155), '#55585a');
+    b.box(0.3, 2.25, 0.3, '#dcdcd6', 1.4, 1.12, 0);
+    const r = on('paint');
+    for (const e of [-1, 1]) {
+      r.bar([1.4, 2.2, 0], [1.4, 2.75, e * 0.35], 0.03, '#6d7173');
+      for (const t of [0.4, 0.95]) r.bar([-1.4, 2.2 + 0.55 * t, e * 0.35 * t], [1.4, 2.2 + 0.55 * t, e * 0.35 * t], 0.012, '#84898c', 3);
+    }
+  }],
+  /** Old brick wall, half of it lost under creepers. */
+  brick: [3, (on, k) => {
+    const b = on('trim');
+    b.box(3, 1.9, 0.24, k % 4 ? '#9a5f49' : '#b9a48f', 0, 0.95, 0);
+    for (let r = 0; r < 7; r++) b.box(3, 0.025, 0.26, '#7a4a3a', 0, 0.22 + r * 0.25, 0);
+    b.box(3, 0.1, 0.34, '#8d7f70', 0, 1.94, 0);
+    const n = [6, 0, 9, 3, 8][k % 5];
+    for (let i = 0; i < n; i++) {
+      const c = ['#37562a', '#456a33', '#2f4a25', '#577a3c'][(i + k) % 4];
+      b.add(new THREE.IcosahedronGeometry(0.42 + ((i * 13 + k) % 5) * 0.07, 0).scale(1.15, 0.8, 0.45).translate(-1.4 + ((i * 7 + k * 3) % 11) * 0.27, 0.6 + ((i * 5 + k) % 7) * 0.24, 0.14), c);
+    }
+  }],
+  iron: [3, (on) => {
+    on('trim').box(3, 0.55, 0.28, '#cfc7b4', 0, 0.27, 0);
+    const r = on('paint');
+    for (let i = 0; i < 14; i++) r.box(0.035, 1.6, 0.035, '#16171a', -1.4 + i * 0.215, 1.35, 0);
+    for (const y of [0.75, 1.95]) r.box(3, 0.05, 0.05, '#16171a', 0, y, 0);
+    r.box(0.1, 1.9, 0.1, '#16171a', 1.5, 1.4, 0);
+  }],
+  /** Low beige wall with coloured rails above. */
+  rails: [3, (on, k) => {
+    const b = on('trim');
+    b.box(3, 0.85, 0.24, '#d8c9a6', 0, 0.42, 0);
+    b.box(0.3, 1.5, 0.3, '#cdbb93', 1.5, 0.75, 0);
+    const c = ['#2f6fb3', '#c8452f', '#e0b32a', '#3b8a4d'][k % 4];
+    for (const y of [1, 1.2, 1.4]) on('paint').box(3, 0.06, 0.06, c, 0, y, 0);
+  }],
+  /** Coral-pink wall behind the food stalls. */
+  coral: [3.4, (on) => {
+    const b = on('trim');
+    b.box(3.4, 2.2, 0.2, '#d98a78', 0, 1.1, 0);
+    b.box(3.4, 0.14, 0.32, '#efe6da', 0, 2.24, 0);
+    b.box(0.3, 2.3, 0.32, '#c97764', 1.7, 1.15, 0);
+  }],
+};
+
+/** One of the walls above, unbroken except for streets and what stands in its way. */
+function wall(strip, kind, from, to, side, lat) {
+  const [step, draw] = WALLS[kind];
+  strip.along(from, to, side, lat, step, draw);
+}
+
+// ------------------------------------------------------------------ shops
+
+const AWNINGS = ['#1f5fa8', '#c2402e', '#d8a126', '#2f7d4c', '#e6e1d2'];
+
+/**
+ * Shops with flats above, in a row along x. units: [width, sign text, sign colour, text colour, bengali?].
+ * Upper floors have grilled windows, balconies, air conditioners, pipes and washing.
+ */
+function shopHouse(g, { x = 0, z = 0, d = 11, floors = 3, wall: tone = '#e4dccb', units, trim = '#b9ad98', seed = 1, bare = false }) {
+  const rng = makeRng(seed);
+  const b = g.on('trim');
+  const p = g.on('paint');
+  const glass = g.on('facadeRing');
+  const W = units.reduce((a, u) => a + u[0], 0);
+  const high = 3.3;
+  const H = 3.7 + (floors - 1) * high;
+  b.box(W, H, d, tone, x, H / 2, z - d / 2);
+  b.box(W + 0.5, 0.18, d + 1, trim, x, 3.7, z - d / 2 + 0.4);
+  b.box(W + 0.3, 0.9, 0.16, tone, x, H + 0.45, z);
+  b.box(W + 0.3, 0.9, 0.16, tone, x, H + 0.45, z - d);
+  for (const e of [-1, 1]) b.box(0.16, 0.9, d, tone, x + (e * W) / 2, H + 0.45, z - d / 2);
+  let left = x - W / 2;
+  for (const [w, text, bg, fg, bengali] of units) {
+    const cx = left + w / 2;
+    // Open front with shelves and goods, a rolled shutter above, or the shutter down.
+    if (rng() < 0.8) {
+      p.box(w - 0.5, 2.5, 0.1, '#2a2520', cx, 1.35, z + 0.02);
+      for (const y of [0.75, 1.35, 1.95]) {
+        p.box(w - 0.7, 0.05, 0.3, '#6e4e35', cx, y, z + 0.12);
+        for (let q = left + 0.5; q < left + w - 0.5; q += 0.34) p.box(0.24, rng.range(0.16, 0.4), 0.2, rng.pick(['#c8452f', '#e0b32a', '#3b8a4d', '#2f6fb3', '#e9e4d6', '#8c4a8f', '#d98a78']), q, y + 0.17, z + 0.13);
+      }
+      p.box(w - 0.8, 0.95, 0.6, '#8a6a4a', cx, 0.6, z + 0.6);
+      p.box(w - 0.7, 0.05, 0.72, '#cfc6b2', cx, 1.1, z + 0.6);
+    } else {
+      p.box(w - 0.4, 2.7, 0.08, '#7f8a8f', cx, 1.45, z + 0.03);
+      for (let y = 0.2; y < 2.8; y += 0.16) p.box(w - 0.4, 0.03, 0.05, '#667176', cx, y, z + 0.08);
+    }
+    b.box(0.28, 3.6, 0.3, trim, left, 1.8, z + 0.08);
+    if (text) g.sign(textPanel(1024, Math.round((1024 * 0.95) / (w - 0.2)), { bg, border: fg, items: [{ text, bengali, size: Math.min(210, (1024 * 0.55) / (w - 0.2)), y: 0.54, color: fg, max: 0.9 }] }), w - 0.2, 0.95, cx, 3.28, z + 0.42);
+    p.box(w - 0.2, 0.95, 0.24, '#51565a', cx, 3.28, z + 0.28);
+    if (rng() < 0.6) p.box(w - 0.3, 0.05, 1.5, rng.pick(AWNINGS), cx, 2.62, z + 1.05, 0.26);
+    left += w;
+  }
+  b.box(0.28, 3.6, 0.3, trim, left, 1.8, z + 0.08);
+  for (let f = 1; f < floors; f++) {
+    const y = 3.7 + (f - 1) * high;
+    b.box(W + 0.12, 0.14, 0.2, trim, x, y + high - 0.05, z + 0.06);
+    const n = Math.max(2, Math.round(W / 3.4));
+    for (let i = 0; i < n; i++) {
+      const cx = x - W / 2 + ((i + 0.5) * W) / n;
+      if (bare) {
+        p.box(W / n - 0.5, high - 0.6, 0.06, '#4a4440', cx, y + high / 2, z + 0.03);
+        continue;
+      }
+      glass.box(1.5, 1.35, 0.06, '#4f5d60', cx, y + 1.75, z + 0.03);
+      b.box(1.75, 0.1, 0.5, trim, cx, y + 2.55, z + 0.24);
+      for (let q = 0; q < 6; q++) p.box(0.025, 1.35, 0.03, '#4a4d4f', cx - 0.65 + q * 0.26, y + 1.75, z + 0.12);
+      for (const v of [1.3, 1.75, 2.2]) p.box(1.5, 0.025, 0.03, '#4a4d4f', cx, y + v, z + 0.12);
+      const k = rng();
+      if (k < 0.34) {
+        b.box(2.6, 0.12, 1.15, trim, cx, y + 0.08, z + 0.57);
+        for (let q = 0; q <= 10; q++) p.box(0.03, 0.95, 0.03, '#5a6a72', cx - 1.25 + q * 0.25, y + 0.6, z + 1.1);
+        p.box(2.6, 0.06, 0.06, '#5a6a72', cx, y + 1.08, z + 1.1);
+        for (let q = 0; q < 3; q++) p.box(0.5, 0.75, 0.02, rng.pick(['#c94f7c', '#e8e2d0', '#4776b5', '#d9a92f', '#4b8a5a']), cx - 0.8 + q * 0.75, y + 0.75, z + 1.14);
+      } else if (k < 0.7) {
+        p.box(0.85, 0.58, 0.32, '#dfe0dc', cx + 1.25, y + 0.85, z + 0.2);
+        p.cyl(0.2, 0.2, 0.02, '#8b9092', cx + 1.15, y + 0.85, z + 0.37, 12, Math.PI / 2);
+      }
+    }
+  }
+  for (const e of [-1, 1]) p.box(0.1, H, 0.1, '#6b6f70', x + e * (W / 2 - 0.25), H / 2, z + 0.12);
+  p.cyl(0.75, 0.75, 1.4, '#1e1f21', x + W * 0.28, H + 0.85, z - d * 0.6, 14);
+  b.box(3, 2.4, 3, tone, x - W * 0.25, H + 1.2, z - d * 0.65);
+  g.block(x, z - d / 2, Math.max(W, d) * 0.55);
+  return H;
+}
+
+/** The corner of shops across from the gold tower, with its unfinished frame wrapped in tarpaulin. */
+function sectorShops(kit, s) {
+  const g = facing(kit, s, 'right', 11, { reach: 260 });
+  shopHouse(g, { x: 14, floors: 4, wall: '#ddd8cc', seed: 3, units: [[5, 'HOT CHIPPY', '#c9221c', '#ffffff'], [5.4, 'মিষ্টি মহল', '#f4e3bd', '#8c2019', true], [4, 'MEDI PLUS', '#1c7a4b', '#ffffff']] });
+  const H = shopHouse(g, { x: -1.6, floors: 2, wall: '#eadfc8', seed: 5, trim: '#c7823c', units: [[8.6, 'CRISPINA', '#e87a1d', '#fff6de'], [6, 'BIRYANI KOTHI', '#5b1a12', '#f3c34a']] });
+  // Hoarding on the lower roof.
+  const m = g.on('metal');
+  for (let i = 0; i < 5; i++) m.bar([-7 + i * 2.7, H, -3], [-7 + i * 2.7, H + 5.6, -3], 0.07, '#7c8588', 5);
+  m.box(12, 4.4, 0.12, '#5e676a', -1.6, H + 3.6, -2.9);
+  g.sign(textPanel(1024, 376, { bg: '#0f6d8c', border: '#ffffff', items: [{ text: 'পাহাড়ের চা', bengali: true, size: 150, y: 0.34, color: '#ffe08a' }, { text: 'TISTA GOLD TEA', size: 104, y: 0.75 }] }), 11.6, 4.2, -1.6, H + 3.6, -2.8);
+  // Concrete frame, five floors, with red and blue sheets tied over its sides.
+  const b = g.on('trim');
+  const p = g.on('paint');
+  for (let f = 0; f <= 5; f++) {
+    if (f) b.box(12, 0.24, 12, '#a7a298', -17, f * 3.2, -6);
+    for (const x of [-22.4, -17, -11.6]) for (const z of [-0.6, -6, -11.4]) b.box(0.42, f < 5 ? 3.2 : 1.1, 0.42, '#9c978c', x, f * 3.2 + (f < 5 ? 1.6 : 0.55), z);
+  }
+  for (const [x, y, w, h, c] of [[-20, 4.9, 5, 3, '#c23a2c'], [-14.4, 8.1, 5.4, 3, '#2a5fae'], [-19.6, 11.3, 5.4, 3, '#2a5fae'], [-14.2, 14.4, 5, 2.8, '#c23a2c'], [-14.6, 1.8, 5.4, 2.6, '#2f7d9c']]) p.box(w, h, 0.05, c, x, y, -0.3, 0.03);
+  g.block(-17, -6, 9);
+  g.done();
+}
+
+/** Two-storey works behind the walls: metal-clad gatehouse with a barrel-roofed shed. */
+function worksGate(kit, s) {
+  const g = facing(kit, s, 'left', 9.5, { reach: 200 });
+  const b = g.on('trim');
+  const p = g.on('paint');
+  b.box(9, 4.6, 6, '#aeb5b8', -8, 2.3, -3);
+  for (let x = -12.3; x < -3.5; x += 0.35) b.box(0.07, 4.4, 0.05, '#929a9e', x, 2.3, 0.02);
+  g.on('facadeRing').box(5.5, 1.5, 0.08, '#4d6670', -8, 2, 0.05);
+  b.box(10, 0.4, 7.4, '#5e676b', -8, 4.8, -2.6);
+  // Sliding gate in green.
+  p.box(8.4, 2.3, 0.1, '#2f8a51', 1.4, 1.25, 0);
+  for (let x = -2.6; x < 5.6; x += 0.42) p.box(0.07, 2.4, 0.16, '#246c40', x, 1.3, 0);
+  for (const x of [-3, 5.8]) b.box(0.7, 3.4, 0.7, '#9aa2a5', x, 1.7, 0);
+  b.box(9.6, 1.5, 0.3, '#eceeec', 1.4, 4.1, 0);
+  g.sign(textPanel(1024, 150, { bg: '#eef1ee', items: [{ text: 'SNEIDER ELECTRIC', size: 108, y: 0.54, color: '#2c9a4b', max: 0.92 }] }), 9.2, 1.35, 1.4, 4.1, 0.17);
+  g.block(-2, -3, 8);
+  g.block(1.4, 5.5, 5); // keeps the entrance clear of palms
+  g.done();
+}
+
+/** Gate of a residential complex on the right: cream piers, a flat arch and the round water tank behind it. */
+function residentsGate(kit, s) {
+  const g = facing(kit, s, 'right', 8.5, { reach: 240 });
+  const b = g.on('trim');
+  for (const e of [-1, 1]) {
+    b.box(1.5, 5, 1.5, '#ead9b4', e * 4.6, 2.5, 0);
+    b.box(1.9, 0.3, 1.9, '#a9402f', e * 4.6, 5.1, 0);
+    b.box(1.54, 0.3, 1.54, '#a9402f', e * 4.6, 1.2, 0);
+  }
+  b.box(11.4, 1.35, 1.1, '#ead9b4', 0, 5.9, 0);
+  g.sign(textPanel(1024, 116, { bg: '#7e2a20', items: [{ text: 'সীমান্ত আবাসন', bengali: true, size: 66, x: 0.26, max: 0.42 }, { text: 'BORDER GUARDS RESIDENTIAL COMPLEX', size: 58, x: 0.73, y: 0.54, max: 0.48 }] }), 10.4, 1.15, 0, 5.9, 0.57);
+  const p = g.on('paint');
+  for (const e of [-1, 1]) for (let i = 0; i < 12; i++) p.box(0.05, 2.5, 0.05, '#28476e', e * (0.3 + i * 0.32), 1.4, 0);
+  for (const y of [0.5, 2.6]) p.box(7.6, 0.08, 0.08, '#28476e', 0, y, 0);
+  b.box(3, 2.9, 2.6, '#e4d6b8', -8.6, 1.45, -0.6);
+  b.box(3.6, 0.2, 3.2, '#a9402f', -8.6, 3, -0.6);
+  // The inverted cone of the overhead tank, sky blue on a slender shaft.
+  b.add(new THREE.CylinderGeometry(1.5, 1.9, 17, 20).translate(13, 8.5, -26), '#cfd6d6');
+  b.add(new THREE.CylinderGeometry(6.4, 1.6, 6.2, 32).translate(13, 20, -26), '#5b9fc9');
+  b.add(new THREE.CylinderGeometry(6.4, 6.4, 1.5, 32).translate(13, 23.8, -26), '#6fb0d6');
+  b.add(new THREE.CylinderGeometry(0.4, 6.5, 1.7, 32).translate(13, 25.4, -26), '#4d8fb8');
+  g.block(13, -26, 7);
+  g.block(0, 2, 6);
+  g.done();
+}
+
+// ------------------------------------------------------------------ the bend by the canal
+
+/** White alpona ornament on the blue of a pump house. */
+const alpona = () => painted(512, 512, (g) => {
+  g.fillStyle = '#4fa6d8';
+  g.fillRect(0, 0, 512, 512);
+  g.strokeStyle = g.fillStyle = '#f7f8f4';
+  g.lineWidth = 7;
+  g.translate(256, 256);
+  for (let r = 0; r < 3; r++) {
+    const n = [8, 12, 16][r];
+    for (let i = 0; i < n; i++) {
+      g.save();
+      g.rotate((i / n) * Math.PI * 2);
+      g.translate(0, -(58 + r * 62));
+      g.beginPath();
+      g.moveTo(0, 26);
+      g.bezierCurveTo(-26, 4, -14, -26, 0, -34);
+      g.bezierCurveTo(14, -26, 26, 4, 0, 26);
+      r === 1 ? g.fill() : g.stroke();
+      g.restore();
+    }
+    g.beginPath();
+    g.arc(0, 0, 30 + r * 64, 0, 7);
+    g.stroke();
+  }
+  g.beginPath();
+  g.arc(0, 0, 16, 0, 7);
+  g.fill();
+  for (let i = 0; i < 4; i++) {
+    g.rotate(Math.PI / 2);
+    for (let k = 0; k < 5; k++) {
+      g.beginPath();
+      g.arc(176 + k * 15, 176 + ((k * 37) % 40), 9 - k, 0, 7);
+      g.stroke();
+    }
+  }
+});
+
+/** Pump house of the canal department: sky blue with white ornament and a steel shutter. */
+function pumpHouse(kit, s, tex, { side = 'right', lat = 9, w = 6.5, h = 4.2, d = 5 } = {}) {
+  const g = facing(kit, s, side, lat);
+  const b = g.on('trim');
+  b.box(w, h, d, '#4fa6d8', 0, h / 2, -d / 2);
+  b.box(w + 0.8, 0.22, d + 0.8, '#eef0ea', 0, h + 0.1, -d / 2);
+  b.box(w + 0.04, 0.5, d + 0.04, '#2f6f9c', 0, 0.25, -d / 2);
+  const p = g.on('paint');
+  p.box(w * 0.34, h * 0.68, 0.08, '#8e979b', w * 0.26, h * 0.36, 0.03);
+  for (let y = 0.2; y < h * 0.68; y += 0.17) p.box(w * 0.34, 0.03, 0.05, '#727c81', w * 0.26, y, 0.07);
+  const q = Math.min(h * 0.8, w * 0.46);
+  picture(kit, g, tex, q, q, -w * 0.22, h * 0.52, 0.02);
+  for (const e of [-1, 1]) picture(kit, g, tex, q, q, (e * w) / 2 + e * 0.02, h * 0.52, -d / 2, (e * Math.PI) / 2);
+  g.block(0, -d / 2, Math.max(w, d) * 0.62);
+  g.done();
+}
+
+/** Leaning yellow and grey post with a clock at its head. */
+function clockPost(kit, s, lat, tall = 7.4) {
+  const g = new Site(kit, s, lat, { y: PATH });
+  const b = g.on('paint');
+  const lean = 0.24;
+  const at = (y) => y * lean - tall * lean * 0.5;
+  for (let i = 0; i < 9; i++) {
+    const [y0, y1] = [(i * tall) / 9, ((i + 1) * tall) / 9];
+    b.add(prism([[-0.62, -0.22], [0.62, -0.22], [0.62, 0.22], [-0.62, 0.22]], 0, y1 - y0).applyMatrix4(M().makeShear(lean, 0, 0, 0, 0, 0).setPosition(at(y0), y0, 0)), i % 2 ? '#e5b522' : '#7d8285');
+  }
+  b.box(1.9, 0.5, 1.2, '#a9a69c', at(0), 0.2, 0);
+  for (const e of [-1, 1]) {
+    b.put(new THREE.CylinderGeometry(0.74, 0.74, 0.1, 24), '#24272a', at(tall), tall + 0.55, e * 0.26, Math.PI / 2);
+    b.put(new THREE.CylinderGeometry(0.64, 0.64, 0.1, 24), '#f3f1e8', at(tall), tall + 0.55, e * 0.29, Math.PI / 2);
+    b.box(0.06, 0.45, 0.02, '#15171a', at(tall), tall + 0.75, e * 0.35);
+    b.box(0.34, 0.06, 0.02, '#15171a', at(tall) + 0.14, tall + 0.55, e * 0.35);
+  }
+  g.done();
+}
+
+/** Yellow and black barriers, blue metro sheets, a site office and pipes on the inside of the bend. */
+function bendWorks(kit, strip, from, to) {
+  strip.along(from, to, 'left', 0.9, 2.1, (on, k) => {
+    const b = on('paint');
+    b.add(prism([[-1, -0.3], [1, -0.3], [1, 0.3], [-1, 0.3]], 0, 0.25), '#c9a21d');
+    for (let i = 0; i < 6; i++) b.box(0.34, 0.75, 0.24, (i + k) % 2 ? '#1c1c1d' : '#e7b81c', -0.85 + i * 0.34, 0.55, 0);
+  }, { y: PATH });
+  siteFence(kit, from - 6, to + 14, -kit.track.half - 6.6, ['#2467ae', '#1f5c9f', '#2b72bd']);
+  const g = facing(kit, (from + to) / 2, 'left', 15);
+  const b = g.on('trim');
+  b.box(6.2, 2.6, 2.5, '#e8ebec', 0, 1.6, 0);
+  b.box(6.3, 0.5, 2.6, '#2a66b1', 0, 2.7, 0);
+  for (const x of [-1.8, 1.8]) g.on('facadeRing').box(1.2, 0.9, 0.05, '#4c6470', x, 1.7, 1.27);
+  for (const e of [-1, 1]) for (const z of [-0.9, 0.9]) b.box(0.3, 0.3, 0.3, '#77736b', e * 2.8, 0.15, z);
+  // Lengths of concrete pipe, one of them on end.
+  for (const [x, z, y] of [[8, 0, 0.75], [8, 1.7, 0.75], [8, 0.85, 2.1]]) {
+    b.put(new THREE.CylinderGeometry(0.78, 0.78, 2.6, 20, 1, true), '#b4afa4', x, y, z, 0, 0, Math.PI / 2);
+    b.put(new THREE.RingGeometry(0.6, 0.78, 20), '#a29d92', x - 1.3, y, z, 0, -Math.PI / 2);
+    b.put(new THREE.CircleGeometry(0.6, 20), '#26241f', x - 1.28, y, z, 0, -Math.PI / 2);
+  }
+  g.block(3, 0, 6);
+  g.done();
+}
+
+/** Switchyard: gantries strung with insulators, transformers and their fences. */
+function substation(kit, strip, s, lat) {
+  const g = facing(kit, s, 'left', lat, { reach: 240 });
+  const m = g.on('metal');
+  const p = g.on('paint');
+  const steel = '#9aa2a4';
+  const post = (x, z, h) => {
+    for (const [a, c] of [[-0.35, -0.35], [0.35, -0.35], [0.35, 0.35], [-0.35, 0.35]]) m.bar([x + a, 0, z + c], [x + a * 0.6, h, z + c * 0.6], 0.05, steel, 4);
+    for (let y = 0; y < h - 0.8; y += 1.1) {
+      m.bar([x - 0.33, y, z + 0.33], [x + 0.33, y + 1.1, z + 0.33], 0.028, steel, 4);
+      m.bar([x + 0.33, y, z - 0.33], [x - 0.33, y + 1.1, z - 0.33], 0.028, steel, 4);
+    }
+  };
+  for (const z of [-4, -17, -30]) {
+    for (const x of [-22, -7, 8, 23]) post(x, z, 11.5);
+    for (const [y, o] of [[10.6, 0.3], [11.5, 0.3], [10.6, -0.3], [11.5, -0.3]]) m.bar([-22, y, z + o], [23, y, z + o], 0.05, steel, 4);
+    for (let x = -22; x < 23; x += 1.5) m.bar([x, 10.6, z + 0.3], [x + 1.5, 11.5, z + 0.3], 0.03, steel, 4);
+    for (let x = -19; x < 23; x += 5) {
+      for (let q = 0; q < 7; q++) p.cyl(0.14, 0.14, 0.06, '#7a4a34', x, 10.4 - q * 0.17, z, 8);
+      if (z > -30) m.bar([x, 9.1, z], [x, 9.1, z - 13], 0.02, '#4a4d4f', 3);
+      m.bar([x, 9.1, z], [x, 3.4, z - 2.4], 0.02, '#4a4d4f', 3);
+    }
+  }
+  for (const x of [-14, 0.5, 15.5]) {
+    p.box(4.4, 2.6, 3, '#6d7f86', x, 1.9, -10);
+    for (let i = 0; i < 9; i++) p.box(0.14, 2.1, 1, '#5b6c73', x - 1.9 + i * 0.47, 1.9, -8);
+    p.cyl(0.5, 0.5, 3.2, '#6d7f86', x, 3.9, -10.6, 14, 0, 0, Math.PI / 2);
+    for (const e of [-1.2, 0, 1.2]) for (let q = 0; q < 5; q++) p.cyl(0.13, 0.17, 0.16, '#7a4a34', x + e, 3.3 + q * 0.19, -9.4, 8);
+    g.on('trim').box(5.6, 0.6, 4.6, '#a8a49a', x, 0.3, -9.6);
+  }
+  for (const x of [-16, 0, 16]) g.block(x, -16, 14);
+  g.done();
+  wall(strip, 'rails', s - 42, s + 40, 'left', 7.2);
+}
+
+/** Truss across both carriageways with advertising boards on it. */
+function adGantry(kit, s, boards) {
+  const g = new Site(kit, s, 0, { y: 0 });
+  const { half } = kit.track;
+  const m = g.on('metal');
+  const L = half + 1.6;
+  const R = -beyond(kit, s, 'right', 1.6);
+  for (const x of [L, R]) {
+    g.on('paint').cyl(0.34, 0.4, 7, '#39424a', x, 3.4, 0, 14);
+    g.on('trim').box(1.4, 0.9, 1.4, '#a8a49a', x, 0.35, 0);
+  }
+  for (const y of [6.3, 7.4]) for (const z of [-0.5, 0.5]) m.bar([L, y, z], [R, y, z], 0.08, '#4b555c', 6);
+  for (let x = R, k = 0; x < L; x += 1.5, k++) for (const z of [-0.5, 0.5]) m.bar([x, k % 2 ? 6.3 : 7.4, z], [Math.min(L, x + 1.5), k % 2 ? 7.4 : 6.3, z], 0.04, '#4b555c', 4);
+  boards.forEach(([x, w, h, opts], i) => {
+    g.on('paint').box(w + 0.3, h + 0.3, 0.2, '#2e353b', x, 6.4 + h / 2, -0.75);
+    g.sign(textPanel(1024, Math.round((1024 * h) / w), opts), w, h, x, 6.4 + h / 2, -0.87, Math.PI);
+    g.on('paint').box(w, h, 0.1, ['#c8452f', '#2f6fb3', '#e0b32a'][i % 3], x, 6.4 + h / 2, -0.62);
+  });
+  g.done();
+}
+
+// ------------------------------------------------------------------ metro
+
+const sheet = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.25 });
+
+/** Both metro lines beyond Technopolis and their three stations. Returns the two decks. */
+export function saltLakeMetro(kit, { metro, stations, line2, stations2 }) {
+  // The new survey repeats a little of the finished track; it starts where the bare piers end.
+  const on = metro.findIndex((p) => p[0] < -3530);
+  let skipped = 0;
+  for (let i = 1; i <= on; i++) skipped += Math.hypot(metro[i][0] - metro[i - 1][0], metro[i][1] - metro[i - 1][1]);
+  const orange = kit.viaduct(metro.slice(on), { stations: stations.map((q) => ({ ...q, m: q.m - skipped })), face: sheet('#a5abad') });
+  const green = kit.viaduct(line2, { stations: stations2, face: sheet('#3c76b4') });
+  return { orange, green };
+}
+
+/** Where the line crosses from one side of the road to the other on a dark steel truss, streaked with yellow primer. */
+function trussSpan(kit, line, x, z, long = 52) {
+  const mid = line.project(x, z).s;
+  const p = line.at(mid);
+  const s = kit.track.P.project(p.x, p.z).s;
+  const m = M().makeRotationY(p.heading).setPosition(p.x, p.y, p.z);
+  const b = new GeoBuilder();
+  const n = 8;
+  const bay = long / n;
+  for (const e of [-1, 1]) {
+    const X = e * 4.9;
+    for (const y of [-1.9, 4.4]) for (let i = 0; i < n; i++) b.box(0.5, 0.55, bay + 0.02, (i * 5 + (y > 0) + e) % 4 === 0 ? '#b98a2a' : '#363b3f', X, y, -long / 2 + (i + 0.5) * bay);
+    for (let i = 0; i <= n; i++) {
+      const z0 = -long / 2 + i * bay;
+      b.box(0.42, 6.3, 0.42, i % 3 === 1 ? '#a97f2c' : '#3d4347', X, 1.25, z0);
+      if (i < n) b.bar([X, i % 2 ? 4.4 : -1.9, z0], [X, i % 2 ? -1.9 : 4.4, z0 + bay], 0.2, i % 3 ? '#363b3f' : '#8d6f31', 4);
+    }
+  }
+  for (let i = 0; i <= n; i++) b.box(9.8, 0.4, 0.4, '#363b3f', 0, 4.4, -long / 2 + i * bay);
+  for (let i = 0; i < n; i++) for (const e of [-1, 1]) b.bar([-4.9 * e, 4.4, -long / 2 + i * bay], [4.9 * e, 4.4, -long / 2 + (i + 1) * bay], 0.1, '#454b4f', 4);
+  kit.chunk(b.build().applyMatrix4(m), kit.mat.paint, s - 260, s + 260, { cast: true });
+}
+
+/** Enclosed footbridge across the road, x0 to x1 in metres left of the player's path. */
+function footbridge(g, x0, x1, y, { glass = '#4a86b5', frame = '#e9ebe6', z = 0 } = {}) {
+  const b = g.on('trim');
+  const len = Math.abs(x1 - x0);
+  const mid = (x0 + x1) / 2;
+  b.box(len, 0.4, 3.6, frame, mid, y, z);
+  b.box(len, 0.3, 3.9, '#3a78ad', mid, y + 3.05, z);
+  for (const e of [-1, 1]) {
+    b.box(len, 0.9, 0.12, frame, mid, y + 0.5, z + e * 1.75);
+    g.on('facadeRing').box(len, 1.9, 0.06, glass, mid, y + 1.95, z + e * 1.72);
+    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x += 2) b.box(0.14, 2.1, 0.14, frame, x, y + 1.95, z + e * 1.75);
+  }
+}
+
+/** Covered stair from the footpath up to a station: blue frame under a barrel roof. dir: +1 climbs in the driving direction. */
+function stationStair(kit, s, side, dir, { lat = 9, rise = 5.8 } = {}) {
+  const g = facing(kit, s, side, lat);
+  const t = g.on('trim');
+  const m = g.on('metal');
+  const run = 11;
+  const e = side === 'left' ? -dir : dir; // local x of the driving direction depends on the side faced
+  const steps = 18;
+  for (let i = 0; i < steps; i++) t.box(run / steps + 0.02, 0.32, 3, '#b9b3a8', e * (-run / 2 + ((i + 0.5) * run) / steps), 0.1 + (i * rise) / steps, 0);
+  const slope = Math.atan2(rise, run) * e;
+  const long = Math.hypot(run, rise);
+  for (const z of [-1.6, 1.6]) {
+    t.box(long, 1.1, 0.12, '#e8eae6', 0, rise / 2 + 0.55, z, 0, 0, slope);
+    g.on('facadeRing').box(long, 1.3, 0.05, '#5b93b8', 0, rise / 2 + 1.75, z, 0, 0, slope);
+    for (let i = 0; i <= 6; i++) t.box(0.13, 2.7, 0.13, '#1f5fa8', e * (-run / 2 + (i * run) / 6), (i * rise) / 6 + 1.35, z);
+  }
+  m.add(new THREE.CylinderGeometry(2, 2, long + 1, 24).scale(0.42, 1, 1), '#2b6cb2', M().makeRotationZ(slope - Math.PI / 2).setPosition(0, rise / 2 + 2.5, 0));
+  // Landing at the head of the stairs, on columns.
+  t.box(5, 0.4, 4, '#cfcabd', e * (run / 2 + 2.5), rise, 0);
+  for (const z of [-1.5, 1.5]) t.box(0.5, rise, 0.5, '#d8d4c8', e * (run / 2 + 4), rise / 2, z);
+  g.block(0, 0, 7);
+  g.done();
+  return g;
+}
+
+/** What belongs to IT Centre and Salt Lake Sector V stations at road level. */
+function twinStations(kit, strip, a, b) {
+  const { track } = kit;
+  overDeck(kit, a - 52, a + 54, 0.88);
+  const link = new Site(kit, (a + b) / 2, 0, { y: 0, reach: 260 });
+  footbridge(link, -(beyond(kit, link.s, 'right', 4)), 15, 6.9);
+  link.done();
+  // Mosaic column beside the far carriageway, and a blue barrel roof at the western end.
+  const g = facing(kit, b - 38, 'right', 3.2);
+  const t = g.on('trim');
+  const tones = ['#2f77a8', '#e0a92c', '#c5472f', '#efe9da', '#3e8a6a', '#7a4f93'];
+  t.box(2.2, 6, 2.2, '#d9d3c6', 0, 3, 0);
+  for (let y = 0; y < 14; y++) for (let x = 0; x < 6; x++) for (const f of [0, 1]) {
+    const c = tones[(x * x + y * 2 + ((x * y) % 3) + f) % 6];
+    if (f) t.box(0.05, 0.37, 0.32, c, 1.12, 0.5 + y * 0.39, -0.9 + x * 0.36);
+    else t.box(0.32, 0.37, 0.05, c, -0.9 + x * 0.36, 0.5 + y * 0.39, 1.12);
+  }
+  g.block(0, 0, 2.6);
+  g.done();
+  stationStair(kit, b + 46, 'right', -1, { lat: 6.5 });
+  stationStair(kit, a - 44, 'left', 1, { lat: 7 });
+  const board = facing(kit, b + 70, 'right', 9, { y: 0 });
+  board.on('paint').box(9.4, 2.6, 0.3, '#33383c', 0, 9, 0);
+  for (const e of [-1, 1]) {
+    board.sign(textPanel(1024, 270, { bg: '#f2c21b', border: '#1c2c55', items: [{ text: 'সল্টলেক সেক্টর ৫', bengali: true, size: 84, y: 0.24, color: '#1c2c55' }, { text: 'SALT LAKE SECTOR V', size: 88, y: 0.55, color: '#1c2c55' }, { text: 'with BANDHU BANK', size: 46, y: 0.83, color: '#a8231c' }] }), 9, 2.36, 0, 9, e * 0.17, e < 0 ? Math.PI : 0);
+    board.on('metal').bar([e * 3.6, 0, 0], [e * 3.6, 7.8, 0], 0.16, '#8d979c', 8);
+  }
+  board.block(0, 0, 3);
+  board.done();
+  // White railings before the station, rust-brown ones below it, along the footpath.
+  strip.along(a - 96, a + 60, 'left', 0.7, 2.4, (on, k, s) => {
+    const c = s < a - 40 ? '#eceeea' : '#7b4632';
+    const p = on('paint');
+    for (const y of [0.35, 0.68, 1]) p.box(2.4, 0.055, 0.055, c, 0, y, 0);
+    p.box(0.09, 1.1, 0.09, c, 1.2, 0.55, 0);
+  }, { y: PATH, clear: 0 });
+  // The red water main beside it.
+  strip.along(a - 30, a + 50, 'left', 5.4, 4, (on) => on('paint').add(new THREE.CylinderGeometry(0.2, 0.2, 4.02, 12).rotateZ(Math.PI / 2).translate(0, 0.5, 0), '#a92f24'), { clear: 0 });
+  return track;
+}
+
+/** Nalban station over the median: stairs on both sides, a glazed bridge, and the works that are still going on around it. */
+function nalbanStation(kit, strip, s) {
+  overDeck(kit, s - 58, s + 60, 0.88);
+  stationStair(kit, s - 46, 'left', 1, { lat: 7 });
+  stationStair(kit, s + 50, 'left', -1, { lat: 7 });
+  stationStair(kit, s - 40, 'right', 1, { lat: 7 });
+  stationStair(kit, s + 46, 'right', -1, { lat: 7 });
+  const link = new Site(kit, s + 24, 0, { y: 0, reach: 260 });
+  footbridge(link, -beyond(kit, s, 'right', 10), kit.track.half + 12, 6.4, { glass: '#3f88c4' });
+  link.done();
+  // White entrance hall with ribbon windows.
+  const g = facing(kit, s + 8, 'left', 24);
+  const b = g.on('trim');
+  b.box(24, 7.6, 9, '#eef0ec', 0, 3.8, -4.5);
+  for (const y of [2.2, 5.4]) g.on('facadeRing').box(22.4, 1.4, 0.1, '#3f6f93', 0, y, 0.03);
+  b.box(24.8, 0.5, 10, '#2b6cb2', 0, 7.8, -4.5);
+  b.box(24.1, 0.35, 0.2, '#2b6cb2', 0, 3.85, 0.06);
+  g.sign(textPanel(1024, 120, { bg: '#2b6cb2', items: [{ text: 'নলবন', bengali: true, size: 74, x: 0.2 }, { text: 'नलबन', bengali: true, size: 74, x: 0.46 }, { text: 'NALBON', size: 84, x: 0.76, y: 0.54 }] }), 9, 1.05, 0, 7.1, 0.12);
+  g.block(0, -4.5, 13);
+  g.done();
+  // Cream railings on both kerbs.
+  for (const side of ['left', 'right']) strip.along(s - 76, s + 84, side, 0.6, 2.4, (on) => {
+    const p = on('paint');
+    for (const y of [0.4, 0.95]) p.box(2.4, 0.06, 0.06, '#e6d9b2', 0, y, 0);
+    for (let i = 0; i < 6; i++) p.box(0.035, 0.6, 0.035, '#e6d9b2', -1 + i * 0.4, 0.68, 0);
+    p.box(0.1, 1.15, 0.1, '#d8c896', 1.2, 0.57, 0);
+  }, { y: PATH, clear: 0 });
+}
+
+// ------------------------------------------------------------------ the flyover
+
+/** Blue pipe rails on the parapets, striped caps on the middle blocks and ropes of lights round the lamp posts. */
+function flyoverTrim(kit, strip) {
+  const { P, O, half } = kit.track;
+  for (let s = 6; s < P.length - 6; s += 3) {
+    const i = P.indexAt(s);
+    if (s < kit.track.sOf(7000) || P.y[i] < 0.3) continue;
+    const slope = Math.atan2(P.at(s + 1.5).y - P.at(s - 1.5).y, 3);
+    for (const [path, sign] of [[P, -1], [O, 1]]) {
+      const at = path === O ? O.s[i] : s;
+      const p = strip.pen('paint', s, kit.matrix(at, sign * (half + 0.62), { path }));
+      p.box(0.09, 0.09, 3.04, '#2a6cb8', 0, 1.42, 0, -slope);
+      p.box(0.07, 0.44, 0.07, '#2a6cb8', 0, 1.2, 0);
+    }
+    const mid = strip.pen('paint', s, kit.matrix(s, half + 0.32 + kit.medianGap[i] / 2));
+    for (let k = 0; k < 4; k++) mid.box(0.56, 0.04, 0.76, k % 2 ? '#f1f1ec' : '#8a8f92', 0, 0.98, -1.1 + k * 0.75, -slope);
+  }
+  for (let k = 1; k * LAMP_SPACING < P.length; k++) {
+    const s = k * LAMP_SPACING;
+    const i = P.indexAt(s);
+    if (s < kit.track.sOf(7000) || P.y[i] < 0.3) continue;
+    const g = strip.pen('glow', s, kit.matrix(s, half + 0.32 + kit.medianGap[i] / 2));
+    for (let q = 0; q < 46; q++) {
+      const a = q * 0.75;
+      g.box(0.035, 0.05, 0.035, q % 2 ? '#7db4ff' : '#e8f0ff', Math.cos(a) * 0.17, 1.4 + q * 0.14, Math.sin(a) * 0.17);
+    }
+  }
+}
+
+/** The curved offices beside the flyover: garden, lattice pergola and the glass tower with brown bands. */
+function campus(kit, strip, from, to) {
+  // The road is up on the flyover here, so the fence cannot use the footpath frame.
+  const { P, half } = kit.track;
+  for (let s = from; s < to; s += 3) {
+    const p = P.at(s, -half - 17);
+    if (kit.onStreet(p.x, p.z) || kit.isBlocked(p.x, p.z, 0.4)) continue;
+    const m = kit.matrix(s, -half - 17, { y: GROUND_Y, yaw: -Math.PI / 2 });
+    WALLS.iron[1]((mat) => strip.pen(mat, s, m));
+  }
+  const g = facing(kit, (from + to) / 2 + 12, 'left', 27, { reach: 260 });
+  const b = g.on('trim');
+  for (let x = -15; x <= 15; x += 5) for (const z of [-2.4, 2.4]) b.box(0.4, 3.4, 0.4, '#e9e3d2', x, 1.7, z);
+  for (const z of [-2.4, 2.4]) b.box(32, 0.3, 0.34, '#e9e3d2', 0, 3.5, z);
+  for (let x = -15.6; x <= 15.7; x += 0.8) b.box(0.12, 0.24, 6.4, '#d8cfb8', x, 3.75, 0);
+  for (const x of [-10, 0, 10]) g.block(x, 0, 4);
+  g.done();
+}
+
+// ------------------------------------------------------------------ on to the park
+
+/** Police barricade: red and blue panel on striped posts. */
+function barricades(strip, list) {
+  const { kit } = strip;
+  for (const [s, lat, turn = 0] of list) {
+    const p = strip.pen('paint', s, kit.matrix(s, lat, { yaw: turn, y: 0.08 }));
+    for (const x of [-1.1, 1.1]) {
+      for (let k = 0; k < 6; k++) p.box(0.07, 0.24, 0.07, k % 2 ? '#f3f3ee' : '#c92d22', x, 0.12 + k * 0.24, 0);
+      p.box(0.07, 0.07, 0.8, '#c92d22', x, 0.04, 0);
+    }
+    p.box(2.1, 0.44, 0.04, '#c92d22', 0, 1.1, 0);
+    p.box(2.1, 0.44, 0.04, '#1d3f92', 0, 0.62, 0);
+    for (const y of [1.1, 0.62]) p.box(1.4, 0.13, 0.05, '#f3f3ee', 0, y, 0);
+  }
+}
+
+/** Threads of small lights hung on the metro piers beside the road. */
+function fairyLights(kit, strip, from, to) {
+  const { half } = kit.track;
+  const rng = makeRng(31);
+  for (let s = from; s < to; s += 1.7) {
+    const g = strip.pen('glow', s, kit.matrix(s, half + 1 + rng() * 1.4, { y: 0 }));
+    const drop = rng.range(1.2, 3.4);
+    for (let y = 0; y < drop; y += 0.3) g.box(0.03, 0.03, 0.03, rng() < 0.7 ? '#ffdf9a' : '#9fc4ff', 0, 7.6 - y, 0);
+  }
+}
+
+/** Food stalls under tarpaulins with their benches, burners and customers' bikes. */
+function foodStalls(kit, from, to) {
+  const { P } = kit.track;
+  const rng = makeRng(64);
+  const names = [['চা', true], ['ROLL CORNER', false], ['ঘুগনি আলুরদম', true], ['MOMO & CHOW', false], ['ফুচকা', true], ['লুচি তরকারি', true], ['JUICE', false], ['বিরিয়ানি', true]];
+  let k = 0;
+  for (let s = from; s < to; s += 5.4, k++) {
+    if (kit.openL(P.indexAt(s))) continue;
+    const g = facing(kit, s, 'left', 7.4, { reach: 130 });
+    const p = g.on('paint');
+    const sheetTone = ['#2a62ad', '#d9a21f', '#2c7f9e', '#c9452f', '#3a8a4c'][k % 5];
+    for (const x of [-2.2, 2.2]) for (const [z, h] of [[-1.4, 2.7], [1.5, 2.3]]) p.bar([x, 0, z], [x, h, z], 0.045, '#9b7b4e', 5);
+    p.box(5, 0.05, 3.6, sheetTone, 0, 2.55, 0.1, 0.13, 0, rng.range(-0.04, 0.04));
+    p.box(4.8, 0.4, 0.03, sheetTone, 0, 2.12, 1.86);
+    for (const [w, h, d, c, x, y, z] of [[4.2, 0.9, 0.9, rng.pick(['#8c5a36', '#b7bcbd', '#3d6b8f']), 0, 0.45, 0.7], [4.3, 0.05, 1, '#c7c2b4', 0, 0.92, 0.7], [4.4, 2, 0.05, rng.pick(['#d8cfb8', '#7f9aa8']), 0, 1.1, -1.4], [2, 0.08, 0.35, '#8c6a42', -1, 0.45, 2.3], [2, 0.08, 0.35, '#8c6a42', 1.4, 0.45, 2.3]]) p.box(w, h, d, c, x, y, z);
+    for (const x of [-1.8, -0.2, 0.6, 2.2]) p.box(0.06, 0.42, 0.3, '#6e5030', x, 0.21, 2.3);
+    for (let i = 0; i < 9; i++) {
+      const r = rng.range(0.08, 0.22);
+      p.cyl(r, r * 0.85, rng.range(0.12, 0.34), rng.pick(['#c9cdd0', '#b5813f', '#e4e1d6', '#c8452f', '#3b8a4d']), -1.9 + i * 0.46, 1.08, 0.65 + rng.range(-0.2, 0.2), 12);
+    }
+    const [text, bengali] = names[k % names.length];
+    g.sign(textPanel(512, 100, { bg: ['#b3231c', '#f2c230', '#1d7440', '#1c5fb0'][k % 4], items: [{ text, bengali, size: 68, y: 0.54, color: k % 4 === 1 ? '#3b1c10' : '#ffffff' }] }), 2.9, 0.56, 0, 2.05, 1.9);
+    g.block(0, 0, 2.6);
+    g.done();
+  }
+}
+
+/** Colourful waves in the manner of the mural at the park's entrance. */
+const waves = (logo) => painted(1024, 1024, (g, w, h) => {
+  g.fillStyle = '#143c78';
+  g.fillRect(0, 0, w, h);
+  const tones = ['#e8478b', '#f59fbe', '#1d9bd1', '#7fd0e6', '#2fa85a', '#a8d84c', '#f6c62e', '#f08a24', '#5a3d99', '#17306b'];
+  for (let k = 0; k < 15; k++) {
+    g.beginPath();
+    const y0 = (k / 15) * h * 1.25 - 140;
+    g.moveTo(0, h);
+    for (let x = 0; x <= w; x += 16) g.lineTo(x, y0 + Math.sin(x * 0.0075 + k * 0.85) * 88 + Math.sin(x * 0.017 + k * 1.9) * 30);
+    g.lineTo(w, h);
+    g.fillStyle = tones[(k * 3) % tones.length];
+    g.fill();
+    g.lineWidth = 9;
+    g.strokeStyle = 'rgba(255,255,255,.75)';
+    g.stroke();
+  }
+  for (let i = 0; i < 26; i++) {
+    g.beginPath();
+    g.arc((i * 211) % w, (i * 137) % h, 10 + ((i * 7) % 26), 0, 7);
+    g.fillStyle = tones[(i * 7) % tones.length];
+    g.fill();
+    g.lineWidth = 5;
+    g.stroke();
+  }
+  if (!logo) return;
+  // The name in fat graffiti letters, each its own colour and tilt.
+  const line = (text, y, size, step) => [...text].forEach((c, i) => {
+    g.save();
+    g.translate(w / 2 + (i - (text.length - 1) / 2) * step, y + (i % 2 ? 14 : -14));
+    g.rotate((i % 2 ? 1 : -1) * 0.07);
+    g.font = `900 ${size}px ${SIGN_FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    for (const [lw, c2] of [[62, '#101c3c'], [34, '#ffffff']]) {
+      g.lineWidth = lw;
+      g.strokeStyle = c2;
+      g.strokeText(c, 0, 0);
+    }
+    g.fillStyle = ['#e5322d', '#f7b71d', '#1d8fd0', '#2fa85a', '#e8478b'][i % 5];
+    g.fillText(c, 0, 0);
+    g.restore();
+  });
+  line('NIKKO', 380, 270, 178);
+  line('PARK', 680, 270, 196);
+});
+
+/** Umbrella and cart of a street vendor. */
+function vendor(p, x, z, kind, tones) {
+  if (kind === 'ice') {
+    p.box(1.7, 0.85, 0.85, tones[0], x, 0.85, z);
+    p.box(1.74, 0.1, 0.9, '#f3f4f1', x, 1.3, z);
+    p.box(1.2, 0.3, 0.02, '#f3f4f1', x, 0.9, z + 0.44);
+    p.box(0.8, 0.12, 0.03, tones[1], x, 0.9, z + 0.45);
+    for (const e of [-0.6, 0.6]) p.cyl(0.32, 0.32, 0.06, '#1b1c1e', x + e, 0.32, z + 0.46, 14, Math.PI / 2);
+  } else {
+    p.box(1.8, 0.8, 1, '#8c5f38', x, 0.4, z);
+    for (let i = 0; i < 12; i++) p.cyl(0.13, 0.13, 0.2, tones[i % 2], x - 0.75 + (i % 6) * 0.3, 0.92, z - 0.25 + Math.floor(i / 6) * 0.45, 9);
+  }
+  p.bar([x + 0.2, 0.8, z], [x + 0.2, 2.35, z], 0.03, '#d9d9d2', 5);
+  const n = 12;
+  for (let i = 0; i < n; i++) p.add(new THREE.ConeGeometry(1.45, 0.5, 2, 1, true, (i / n) * Math.PI * 2, (Math.PI * 2) / n).translate(x + 0.2, 2.45, z), i % 2 ? tones[0] : tones[1]);
+  for (let i = 0; i < n; i++) p.add(new THREE.ConeGeometry(1.44, 0.48, 2, 1, true, (i / n) * Math.PI * 2, (Math.PI * 2) / n).scale(-1, 1, 1).translate(x + 0.2, 2.44, z), i % 2 ? tones[1] : tones[0]);
+}
+
+/** Entrance of the amusement park: stepped white fins round the mural, ticket halls, the domed pavilion and the traders outside. */
+function parkGate(kit, s) {
+  const g = facing(kit, s, 'left', 25, { reach: 340 });
+  const b = g.on('trim');
+  const p = g.on('paint');
+  const [white, shade, hole] = ['#f2f1ec', '#d9d8d1', '#8e9294'];
+
+  // Fins step down from the middle on either side, their faces pierced by a lattice.
+  for (const e of [-1, 1]) {
+    [[6.9, 15.6, 2.6, 4.4], [9.2, 13.2, 2, 3.6], [11.1, 10.8, 1.8, 2.9], [12.8, 8.4, 1.6, 2.3], [14.3, 6, 1.4, 1.8]].forEach(([x, h, w, d], i) => {
+      b.box(w - 0.12, h, d, white, e * x, h / 2, -d / 2 + 0.9);
+      b.box(w, 0.3, d + 0.2, shade, e * x, h + 0.05, -d / 2 + 0.9);
+      const [nx, step] = [Math.max(2, Math.floor((w - 0.5) / 0.52)), 0.62];
+      for (let y = 3.4; y < h - 0.9; y += step) for (let k = 0; k < nx; k++) b.add(new THREE.CircleGeometry(0.2, 4).translate(e * x + (k - (nx - 1) / 2) * 0.52, y, 0.912 + i * 0.0005), hole);
+    });
+  }
+  b.box(11.4, 13.4, 1.6, white, 0, 6.7, -1.4);
+  b.box(12, 0.5, 2.2, shade, 0, 13.6, -1.2);
+  picture(kit, g, waves(true), 10.6, 7.6, 0, 9.2, -0.57);
+  for (const e of [-1, 1]) b.box(0.4, 8, 0.4, shade, e * 5.5, 9.2, -0.5);
+  // Arched lattice over the brown shutter.
+  b.box(10.4, 0.35, 0.5, shade, 0, 5.2, -0.5);
+  p.add(new THREE.CircleGeometry(4.5, 28, 0, Math.PI).scale(1, 0.38, 1).translate(0, 3.45, -0.57), '#6f7376');
+  for (let i = -7; i <= 7; i++) {
+    const h = 1.68 * Math.sqrt(Math.max(0, 1 - (i / 7.6) ** 2));
+    b.box(0.09, h, 0.12, white, i * 0.58, 3.45 + h / 2, -0.52);
+  }
+  for (const y of [3.85, 4.3, 4.75]) b.box(9 * Math.sqrt(Math.max(0, 1 - ((y - 3.45) / 1.72) ** 2)), 0.08, 0.12, white, 0, y, -0.52);
+  p.box(9, 3.4, 0.12, '#74462c', 0, 1.7, -0.55);
+  for (let y = 0.15; y < 3.4; y += 0.2) p.box(9, 0.04, 0.06, '#5c3621', 0, y, -0.47);
+
+  // Low white walls with red-lined arches, pennants on top.
+  for (const e of [-1, 1]) for (let i = 0; i < 6; i++) {
+    const x = e * (17.2 + i * 3.6);
+    b.box(3.6, 3, 0.4, white, x, 1.5, -1);
+    b.box(3.7, 0.2, 0.6, '#c8352c', x, 3.05, -1);
+    const arch = new THREE.Shape().moveTo(-1.2, 0).lineTo(1.2, 0).lineTo(1.2, 1.3);
+    arch.absarc(0, 1.3, 1.2, 0, Math.PI, false);
+    const inner = new THREE.Shape().moveTo(-1.02, 0).lineTo(1.02, 0).lineTo(1.02, 1.3);
+    inner.absarc(0, 1.3, 1.02, 0, Math.PI, false);
+    p.add(new THREE.ShapeGeometry(arch, 10).translate(x, 0.15, -0.785), '#c8352c');
+    p.add(new THREE.ShapeGeometry(inner, 10).translate(x, 0.15, -0.77), i % 2 ? '#e4ecee' : '#dfe9d8');
+    p.bar([x + 1.8, 3.1, -1], [x + 1.8, 5.6, -1], 0.035, '#c9cdd0', 5);
+    p.add(new THREE.CircleGeometry(0.62, 3).scale(1.2, 0.5, 1).translate(x + 1.1, 5.2, -1), ['#e5322d', '#f7b71d', '#1d8fd0', '#2fa85a'][i % 4]);
+    p.add(new THREE.CircleGeometry(0.62, 3).scale(1.2, 0.5, 1).rotateY(Math.PI).translate(x + 1.1, 5.2, -1.01), ['#e5322d', '#f7b71d', '#1d8fd0', '#2fa85a'][i % 4]);
+  }
+  // Ticket counters under grey canopies.
+  for (const [x, text] of [[-20, 'TICKET COUNTER'], [20, 'MAY I HELP YOU'], [28.6, 'ENQUIRY']]) {
+    b.box(6.4, 3.1, 2.8, '#e9e7df', x, 1.55, 1.2);
+    b.box(7.4, 0.22, 4.6, '#7f8688', x, 3.3, 1.9);
+    for (const k of [-1.9, 0, 1.9]) {
+      p.box(1.3, 1.1, 0.06, '#26323a', x + k, 1.75, 2.62);
+      p.box(1.4, 0.07, 0.4, '#8f9698', x + k, 1.15, 2.75);
+    }
+    for (const k of [-3.4, 3.4]) p.bar([x + k, 0, 4], [x + k, 3.2, 4], 0.05, '#8f9698', 6);
+    g.sign(textPanel(1024, 130, { bg: text === 'MAY I HELP YOU' ? '#1c4fa0' : '#c8352c', items: [{ text, size: 92, y: 0.54 }] }), 5.4, 0.69, x, 3.75, 4.1);
+    b.box(5.6, 0.8, 0.1, '#51565a', x, 3.75, 4);
+  }
+
+  // Cube painted all over with waves.
+  const cube = waves(false);
+  b.box(10, 8.4, 10, '#e9e7df', 41, 4.2, -6);
+  picture(kit, g, cube, 10, 8.4, 41, 4.2, -0.98);
+  picture(kit, g, cube, 10, 8.4, 35.98, 4.2, -6, -Math.PI / 2);
+  picture(kit, g, cube, 10, 8.4, 46.02, 4.2, -6, Math.PI / 2);
+
+  // Round pavilion: zigzag rim in red, green and white below a stepped silver dome.
+  const [cx, cz] = [-46, -8];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    b.cyl(0.24, 0.24, 4.4, '#f2f1ec', cx + Math.cos(a) * 7, 2.2, cz + Math.sin(a) * 7, 10);
+  }
+  b.cyl(4.6, 4.6, 4.2, '#dfe6e8', cx, 2.1, cz, 28);
+  b.cyl(7.8, 7.8, 0.9, '#f4f3ee', cx, 4.7, cz, 36);
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    p.put(new THREE.CircleGeometry(0.72, 3, -Math.PI / 2), ['#d3302a', '#2c8f4a', '#f7f6f0'][i % 3], cx + Math.sin(a) * 7.86, 4.75, cz + Math.cos(a) * 7.86, 0, a);
+  }
+  const dome = [[7.5, 5.15], [7.3, 6], [5.9, 6.4], [5.7, 7.3], [4.3, 7.7], [4.1, 8.6], [2.7, 9], [2.4, 10], [1.2, 10.6], [0.5, 12.4], [0.05, 13]].map(([r, y]) => new THREE.Vector2(r, y));
+  g.on('metal').add(new THREE.LatheGeometry(dome, 36).translate(cx, 0, cz), '#c3c9cd');
+  p.put(new THREE.SphereGeometry(0.42, 12, 8), '#d3302a', cx, 13.2, cz);
+  p.cyl(0.02, 0.28, 1.6, '#1d5fb3', cx, 14.3, cz, 10);
+
+  // Blue shed and a couple of yellow and orange shops towards the bus stop.
+  b.box(16, 5, 9, '#2f73b8', -64, 2.5, -8);
+  for (let x = -71.6; x < -56.3; x += 0.6) b.box(0.12, 4.8, 0.08, '#275f9a', x, 2.5, -3.46);
+  p.add(prism([[-72.4, -13], [-55.6, -13], [-55.6, -3], [-72.4, -3]], 5, [5.2, 5.2, 7, 7]), '#8d989d');
+  [[-52, '#f0bd2c', 'COOL POINT', '#c22b23'], [-57.4, '#ea7f2a', 'ফুড কর্নার', '#ffffff'], [-62.8, '#f0bd2c', 'TOYS & GIFTS', '#1c4fa0']].forEach(([x, tone, text, fg]) => {
+    b.box(5, 3.4, 4, tone, x, 1.7, 0);
+    p.box(4.2, 1.6, 0.06, '#2a2520', x, 1.6, 2.02);
+    for (let i = 0; i < 11; i++) p.box(0.26, 0.3 + (i % 3) * 0.1, 0.12, ['#c8452f', '#e9e4d6', '#2f6fb3', '#3b8a4d'][i % 4], x - 1.8 + i * 0.36, 1.05, 2.1);
+    p.box(5.2, 0.06, 1.5, '#e9e4d6', x, 2.7, 2.7, 0.2);
+    g.sign(textPanel(768, 110, { bg: tone, items: [{ text, bengali: /[^\x00-\x7f]/.test(text), size: 78, y: 0.54, color: fg }] }), 4.6, 0.66, x, 3.1, 2.06);
+  });
+
+  // Hawkers between the slip road and the wall.
+  const tones = [['#d3302a', '#f7f6f0'], ['#1d5fb3', '#f6c62e'], ['#2c8f4a', '#f7f6f0'], ['#e8478b', '#f7f6f0'], ['#f08a24', '#1d5fb3']];
+  const rng = makeRng(17);
+  for (let i = 0; i < 17; i++) {
+    const x = -34 + i * 4.3 + rng.range(-0.8, 0.8);
+    if (Math.abs(x) < 6) continue;
+    vendor(p, x, 6.2 + rng.range(-0.8, 0.8), i % 4 === 1 ? 'ice' : 'cart', i % 4 === 1 ? ['#1d6fc0', '#d3302a'] : tones[i % 5]);
+  }
+  for (const x of [-38, -14, 13, 34]) {
+    p.bar([x, 0, 7.6], [x, 2.6, 7.6], 0.05, '#7c8588', 6);
+    p.box(0.75, 0.95, 0.35, '#f0c020', x, 2.5, 7.6);
+  }
+  b.box(120, 0.1, 13, '#bdb4a5', -6, 0.03, 4); // paved forecourt
+  for (const x of [-64, -46, -28, -14, 0, 14, 28, 41]) g.block(x, -4, 10);
+  for (let x = -66; x < 50; x += 6) g.block(x, 5, 3.4);
+  g.done();
+  return g;
+}
+
+/** The white timber-framed coaster and the water slides that rise above the trees inside. */
+function rides(kit, s) {
+  const g = facing(kit, s, 'left', 95, { reach: 420 });
+  const p = g.on('paint');
+  const m = g.on('metal');
+  const high = (t) => 4 + 13 * Math.max(0, Math.sin(t * Math.PI * 2 * 2.5 + 1.2)) ** 1.4 * (1 - t * 0.45) + 2.5;
+  const at = (t) => {
+    const a = t * Math.PI * 2;
+    return [Math.cos(a) * 52, high(t), Math.sin(a) * 20 - 24];
+  };
+  const n = 120;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [at(i / n), at((i + 1) / n)];
+    const l = Math.hypot(a[0], (a[2] + 24) * 2.6) || 1;
+    const [nx, nz] = [a[0] / l, ((a[2] + 24) * 2.6) / l];
+    for (const e of [-0.7, 0.7]) p.bar([a[0] + nx * e, a[1], a[2] + nz * e], [b[0] + nx * e, b[1], b[2] + nz * e], 0.09, '#c8352c', 5);
+    if (i % 2) continue;
+    for (const e of [-1.3, 1.3]) p.bar([a[0] + nx * e, 0, a[2] + nz * e], [a[0] + nx * e * 0.6, a[1], a[2] + nz * e * 0.6], 0.09, '#eceae2', 4);
+    const c = at((i + 2) / n);
+    for (let y = 2; y < Math.min(a[1], c[1]) - 0.5; y += 2.6) {
+      p.bar([a[0], y, a[2]], [c[0], y, c[2]], 0.06, '#e2e0d7', 4);
+      p.bar([a[0], y - 2, a[2]], [c[0], Math.min(c[1], y + 0.6), c[2]], 0.045, '#d9d6cb', 4);
+    }
+  }
+  // Water slides on a steel tower.
+  const T = [66, 4];
+  for (const [x, z] of [[-2, -2], [2, -2], [2, 2], [-2, 2]]) m.bar([T[0] + x, 0, T[1] + z], [T[0] + x, 11, T[1] + z], 0.14, '#9aa4a8', 6);
+  p.box(5, 0.3, 5, '#e9ebe6', T[0], 10.6, T[1]);
+  p.add(new THREE.ConeGeometry(3.8, 2, 4, 1).rotateY(Math.PI / 4).translate(T[0], 14, T[1]), '#d3302a');
+  ['#f0c020', '#1d8fd0', '#2fa85a'].forEach((c, k) => {
+    const pts = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      pts.push(new THREE.Vector3(T[0] - 3 + Math.sin(t * 7 + k * 2) * 3.5 - k * 5 * t, 10.4 * (1 - t) ** 1.15 + 0.8, T[1] + 3 + t * 21));
+    }
+    p.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.75, 8), c);
+  });
+  for (const x of [-46, -23, 0, 23, 46, 66]) g.block(x, -10, 13);
+  g.done();
+}
+
+/** Openwork globe among the palms of the median. */
+function globe(kit, s) {
+  const g = new Site(kit, s, kit.track.half + 2.2, { y: PATH });
+  const m = g.on('metal');
+  g.on('trim').cyl(1.3, 1.6, 0.9, '#b9402f', 0, 0.45, 0, 24);
+  g.on('trim').cyl(0.4, 0.7, 1.1, '#e9e7df', 0, 1.4, 0, 16);
+  const R = 1.7;
+  const y = 3.5;
+  for (let k = 0; k < 6; k++) m.put(new THREE.TorusGeometry(R, 0.045, 5, 36), '#d5dbe0', 0, y, 0, 0, (k * Math.PI) / 6);
+  for (const a of [-0.9, -0.45, 0, 0.45, 0.9]) m.put(new THREE.TorusGeometry(R * Math.cos(a), 0.04, 5, 32), '#c3cad0', 0, y + R * Math.sin(a), 0, Math.PI / 2);
+  for (const [a, e, r] of [[0.3, 0.3, 0.7], [1.3, 0.1, 0.5], [2.2, 0.5, 0.75], [3.4, -0.1, 0.8], [4.6, -0.4, 0.55], [5.5, 0.35, 0.6]]) g.on('paint').put(new THREE.CircleGeometry(r, 9), '#2f86c0', Math.sin(a) * Math.cos(e) * 1.6, y + Math.sin(e) * 1.6, Math.cos(a) * Math.cos(e) * 1.6, -e, a);
+  for (const [a, e, r] of [[0.3, 0.3, 0.7], [1.3, 0.1, 0.5], [2.2, 0.5, 0.75], [3.4, -0.1, 0.8], [4.6, -0.4, 0.55], [5.5, 0.35, 0.6]]) g.on('paint').put(new THREE.CircleGeometry(r, 9), '#2c7f49', -Math.sin(a) * Math.cos(e) * 1.58, y + Math.sin(e) * 1.58, -Math.cos(a) * Math.cos(e) * 1.58, e, a);
+  g.done();
+}
+
+/** Red and white bollards down the middle, with an advertisement or a police notice on every other one. */
+function dividerPosts(kit, strip, from, to) {
+  const { P, half } = kit.track;
+  const ad = kit.signMaterial(textPanel(512, 360, { bg: '#c3211d', border: '#ffffff', items: [{ text: 'PRITOM', size: 118, y: 0.38 }, { text: 'গয়না ও শাড়ি', bengali: true, size: 66, y: 0.74, color: '#ffe08a' }] }), { boost: 0.8 });
+  const law = kit.signMaterial(textPanel(512, 360, { bg: '#152c6b', border: '#ffffff', items: [{ text: 'BIDHANNAGAR', size: 74, y: 0.27 }, { text: 'CITY POLICE', size: 74, y: 0.52 }, { text: 'আস্তে চলুন', bengali: true, size: 62, y: 0.79, color: '#ffd23a' }] }), { boost: 0.8 });
+  const faces = [[], []];
+  let k = 0;
+  for (let s = from; s < to; s += 3, k++) {
+    if (P.y[P.indexAt(s)] > 0.12) continue;
+    const m = kit.matrix(s, half + 0.16, { y: PATH });
+    const p = strip.pen('paint', s, m);
+    for (let q = 0; q < 5; q++) p.cyl(0.07, 0.07, 0.24, q % 2 ? '#f4f4f0' : '#cf2a20', 0, 0.12 + q * 0.24, 0, 10);
+    if (k % 2) continue;
+    p.box(1.15, 0.84, 0.05, '#2a2d30', 0, 1.5, 0);
+    for (const e of [0, Math.PI]) faces[(k / 2) % 2].push(new THREE.PlaneGeometry(1.08, 0.77).translate(0, 1.5, 0.03).rotateY(e).applyMatrix4(m));
+  }
+  faces.forEach((list, i) => {
+    const b = new GeoBuilder();
+    for (const q of list) b.add(q);
+    if (!b.empty) kit.chunk(b.build(), i ? law : ad, from - 120, to + 120, { receive: false });
+  });
+}
+
+/** Little watch post on legs beside an old wall. */
+function watchPost(kit, s, lat) {
+  const g = facing(kit, s, 'left', lat);
+  const b = g.on('trim');
+  for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.24, 3.4, 0.24, '#a79f90', x, 1.7, z);
+  b.box(2.8, 0.2, 2.8, '#b6ae9e', 0, 3.4, 0);
+  for (const e of [-1, 1]) {
+    b.box(2.6, 0.9, 0.14, '#c7b794', 0, 3.9, e * 1.25);
+    b.box(0.14, 0.9, 2.6, '#c7b794', e * 1.25, 3.9, 0);
+  }
+  for (const x of [-1.2, 1.2]) for (const z of [-1.2, 1.2]) b.box(0.14, 2.3, 0.14, '#a79f90', x, 4.6, z);
+  b.add(new THREE.ConeGeometry(2.4, 1, 4).rotateY(Math.PI / 4).translate(0, 6.2, 0), '#8d4a37');
+  g.block(0, 0, 2.4);
+  g.done();
+}
+
+/** Slim white posts with three globes, along the grassland. */
+function globeLamps(kit, strip, from, to) {
+  strip.along(from, to, 'left', 5.8, 22, (on) => {
+    const p = on('paint');
+    p.cyl(0.07, 0.11, 4.6, '#dfe2df', 0, 2.3, 0);
+    for (const e of [-1, 0, 1]) {
+      if (e) p.bar([0, 4.1, 0], [e * 0.6, 4.35, 0], 0.035, '#dfe2df');
+      p.add(new THREE.SphereGeometry(0.24, 12, 8).translate(e * 0.6, e ? 4.6 : 4.85, 0), '#f6f4ea');
+    }
+  });
+}
+
+// ------------------------------------------------------------------ all of it
+
+/** Everything that stands between Technopolis and the end of the road. Called before footprints and trees are placed. */
+export function saltLake(kit, map, { orange }) {
+  const { track } = kit;
+  const at = (ref) => track.sOf(ref);
+  const { half } = track;
+  const strip = new Strip(kit);
+  const blue = alpona();
+
+  const over = track.P.at(at(6078), 2);
+  trussSpan(kit, orange, over.x, over.z);
+  sectorShops(kit, at(6112));
+  worksGate(kit, at(6262));
+  residentsGate(kit, at(6284));
+  wall(strip, 'garden', at(6140), at(6214), 'left', 6);
+  wall(strip, 'pink', at(6150), at(6272), 'right', 6);
+  wall(strip, 'mural', at(6276), at(6336), 'left', 6);
+  wall(strip, 'pink', at(6296), at(6420), 'right', 6);
+  wall(strip, 'stone', at(6338), at(6440), 'left', 6);
+  wall(strip, 'diamond', at(6444), at(6522), 'left', 6);
+  wall(strip, 'pink', at(6424), at(6500), 'right', 6);
+  // Trees in round planters painted navy.
+  for (let s = at(6345); s < at(6440); s += 12) {
+    const p = strip.pen('trim', s, kit.matrix(s, -half - 3.3, { y: PATH }));
+    p.cyl(1.05, 1.1, 0.62, '#20346b', 0, 0.31, 0, 20);
+    p.cyl(1.12, 1.12, 0.1, '#eef0ec', 0, 0.62, 0, 20);
+    const q = track.P.at(s, -half - 3.3);
+    kit.place('neem', q.x, 0.7, q.z, s, s, 0.62);
+  }
+  // A container under green net on the median.
+  const box = new Site(kit, at(6352), half + 3.6, { y: PATH });
+  box.on('paint').box(2.4, 2.5, 7, '#2f7a4d', 0, 1.35, 0);
+  for (let z = -3.3; z < 3.4; z += 0.5) box.on('paint').box(2.5, 2.55, 0.06, '#3c8f5d', 0, 1.36, z);
+  box.done();
+
+  bendWorks(kit, strip, at(6540), at(6606));
+  pumpHouse(kit, at(6592), blue, { lat: 7.5 });
+  pumpHouse(kit, at(6612), blue, { lat: 7.5, w: 4, h: 3.2, d: 3.4 });
+  clockPost(kit, at(6640), beyond(kit, at(6640), 'right', 2.6));
+  powerLine(kit, [[at(6470), -54], [at(6566), -34], [at(6806), -76]], 31);
+  strip.along(at(6626), at(6760), 'right', 6.2, 3, (on) => {
+    const p = on('paint');
+    for (const y of [0.5, 1, 1.5]) p.box(3, 0.06, 0.06, '#2a6cb8', 0, y, 0);
+    p.box(0.1, 1.7, 0.1, '#2a6cb8', 1.5, 0.85, 0);
+  });
+
+  substation(kit, strip, at(6772), 21);
+  siteFence(kit, at(6704), at(6730), -half - 7, ['#2467ae', '#1f5c9f', '#2b72bd']);
+  adGantry(kit, at(6812), [
+    [0.5, 11, 3.6, { bg: '#f4efe2', border: '#a3231c', items: [{ text: 'শাড়ির সাজে পুজো', bengali: true, size: 128, y: 0.36, color: '#a3231c' }, { text: 'BENARASI KUTHI', size: 104, y: 0.74, color: '#3b1c10' }] }],
+    [-(half * 2 + 4), 10, 3.6, { bg: '#0d4a8c', border: '#ffffff', items: [{ text: 'HOOGHLY FIBRE', size: 150, y: 0.38, color: '#ffd23a' }, { text: '1 Gbps for Salt Lake', size: 84, y: 0.76 }] }],
+  ]);
+  twinStations(kit, strip, at(map.beyond.stations[0].s), at(map.beyond.stations2[0].s));
+
+  flyoverTrim(kit, strip);
+  campus(kit, strip, at(7190), at(7440));
+  // Off the flyover: grassland behind an old wall, then the line swings over the road.
+  wall(strip, 'brick', at(7470), at(7860), 'left', 7);
+  globeLamps(kit, strip, at(7690), at(7860));
+  watchPost(kit, at(7772), 10);
+  clockPost(kit, at(7812), beyond(kit, at(7812), 'right', 2.6));
+  for (const s of [7805, 8010]) {
+    const p = track.P.at(at(s), beyond(kit, at(s), 'right', 9));
+    kit.place('highmast', p.x, GROUND_Y, p.z, 0.4, at(s));
+    kit.lampSpots.push({ s: at(s), p: new THREE.Vector3(p.x, 25, p.z) });
+  }
+  kit.lampSpots.sort((a, b) => a.s - b.s);
+
+  wall(strip, 'pink', at(7905), at(8268), 'left', 25);
+  barricades(strip, [[at(7893), -half + 0.7, 0.3], [at(7899), -half + 0.8, -0.2], [at(7928), half - 0.8, 0.15], [at(8096), -half + 0.7, -0.25], [at(8140), half - 0.8, 0.2]]);
+  pumpHouse(kit, at(7992), blue, { lat: 8 });
+  fairyLights(kit, strip, at(7960), at(8040));
+
+  nalbanStation(kit, strip, at(map.beyond.stations[1].s));
+  foodStalls(kit, at(8384), at(8424));
+  wall(strip, 'coral', at(8346), at(8440), 'left', 24);
+
+  parkGate(kit, at(map.finishS));
+  rides(kit, at(map.finishS) + 60);
+  globe(kit, at(map.finishS) - 14);
+  dividerPosts(kit, strip, at(map.finishS) - 66, at(map.finishS) + 84);
+  // Brick and cream ticket office of the lake, after the entrance.
+  const g = facing(kit, at(8690), 'left', 27);
+  const b = g.on('trim');
+  b.box(22, 3.6, 8, '#a5573f', 0, 1.8, -4);
+  b.box(22.4, 1, 8.4, '#efe3c4', 0, 4, -4);
+  for (let x = -9; x < 10; x += 3) g.on('facadeRing').box(1.7, 1.3, 0.06, '#4a5b60', x, 2, 0.03);
+  for (const x of [-7, 0, 7]) g.block(x, -4, 6);
+  g.done();
+  strip.done();
+}
+
+/** Hedges, palms and trees of the second part, put in last so that they keep clear of everything else. */
+export function saltLakeGreen(kit, map) {
+  const { track } = kit;
+  const at = (ref) => track.sOf(ref);
+  const { P, O, half } = track;
+  const L = track.length;
+
+  // Where the median is a garden it has a clipped hedge along each kerb.
+  const clipped = [[-0.55, 0.12], [-0.5, 0.78], [-0.36, 0.88], [0.36, 0.88], [0.5, 0.78], [0.55, 0.12]];
+  const bare = (i) => P.s[i] < at(7742) || P.y[i] > 0.12 || kit.medianGap[i] < 4;
+  for (const [path, sign] of [[P, 1], [O, -1]]) kit.mesh(sweep(path, clipped.map(([l, h]) => [l + sign * (half + 1.25), h]), { vScale: 2.6, uScale: 2.6, skip: bare, mirror: sign < 0, lampS: P.s }), kit.mat.hedge, { cast: true });
+  // And the strip between the road and the slip road beside the park.
+  kit.mesh(sweep(P, clipped.map(([l, h]) => [l - half - 4.4, h]), { vScale: 2.6, uScale: 2.6, skip: (i) => P.s[i] < at(7940) || kit.openL(i) || (P.s[i] > at(8190) && P.s[i] < at(8430)) || (P.s[i] > at(8470) && P.s[i] < at(8520)), lampS: P.s }), kit.mat.hedge, { cast: true });
+
+  const canal = ['coconut', 'coconut', 'rain_tree', 'date_palm', 'neem', 'royal_palm', 'banana', 'kadam'];
+  const avenue = (a, b, side, lat, every, kinds, scale = [0.8, 1.05]) => kit.avenue({ from: at(a), to: Math.min(L - 8, at(b)), every, side, lat, kinds, scale });
+  avenue(6140, 6320, 'left', 3.6, 13, ['banana', 'neem', 'small_tree', 'royal_palm']);
+  avenue(6146, 6560, 'right', 3.6, 9, ['royal_palm'], [0.75, 0.95]);
+  avenue(6444, 6540, 'left', 3.6, 14, ['royal_palm', 'rain_tree2', 'neem']);
+  avenue(6640, 7090, 'right', 3.6, 11, ['kadam', 'neem', 'rain_tree2', 'coconut', 'chhatim']);
+  avenue(6650, 6860, 'left', 3.6, 15, ['small_tree', 'neem', 'kadam']);
+  avenue(7690, 7900, 'left', 3.5, 13, ['royal_palm', 'date_palm']);
+  avenue(7700, 8190, 'right', 3.6, 11, ['coconut', 'date_palm', 'neem', 'coconut']);
+  avenue(7930, 8190, 'left', 3, 12, ['date_palm', 'royal_palm', 'small_tree']);
+  avenue(8350, 8820, 'right', 3.6, 6.5, ['royal_palm', 'debdaru', 'royal_palm'], [0.75, 0.95]);
+  avenue(8530, 8820, 'left', 3, 11, ['date_palm', 'date_palm', 'shrub']);
+
+  kit.scatter({ from: at(6150), to: at(6560), count: 120, side: 'left', near: 9, far: 42, kinds: ['rain_tree', 'neem', 'kadam', 'banana', 'coconut', 'gulmohar'], scale: [0.85, 1.25] });
+  kit.scatter({ from: at(6150), to: at(6560), count: 60, side: 'right', near: 9, far: 34, kinds: ['royal_palm', 'neem', 'coconut', 'debdaru'], scale: [0.85, 1.15] });
+  kit.scatter({ from: at(6560), to: at(6720), count: 70, side: 'left', near: 9, far: 46, kinds: ['rain_tree', 'neem', 'shrub', 'kadam', 'coconut'], scale: [1, 1.4] });
+  // The bank of the canal, all the way: a strip of palms and bushes before the water.
+  kit.scatter({ from: at(6620), to: L - 6, count: 620, side: 'right', near: 6.5, far: 17, kinds: [...canal, 'shrub', 'shrub'], scale: [0.8, 1.2] });
+  kit.scatter({ from: at(6620), to: L - 6, count: 420, side: 'right', near: 36, far: 64, kinds: [...canal, 'gulmohar', 'chhatim'], scale: [0.8, 1.25] });
+  kit.scatter({ from: at(7150), to: at(7470), count: 110, side: 'left', near: 17, far: 48, kinds: ['royal_palm', 'royal_palm', 'small_tree', 'debdaru', 'flower_shrub'], scale: [0.8, 1.1] });
+  kit.scatter({ from: at(7480), to: at(7900), count: 90, side: 'left', near: 12, far: 90, kinds: ['date_palm', 'shrub', 'coconut', 'shrub', 'neem'], scale: [0.7, 1.15] });
+  kit.scatter({ from: at(7900), to: at(8290), count: 170, side: 'left', near: 27, far: 74, kinds: ['rain_tree', 'neem', 'kadam', 'coconut', 'gulmohar', 'rain_tree2'], scale: [1, 1.4] });
+  kit.scatter({ from: at(8420), to: L - 6, count: 260, side: 'left', near: 42, far: 92, kinds: ['rain_tree', 'neem', 'kadam', 'coconut', 'debdaru', 'royal_palm'], scale: [0.9, 1.3] });
+  kit.scatter({ from: at(8570), to: L - 6, count: 110, side: 'left', near: 24, far: 44, kinds: ['rain_tree', 'neem', 'kadam', 'date_palm', 'shrub'], scale: [0.85, 1.2] });
+
+  // Tourist coaches, a minibus and cabs waiting in the slip road past the entrance.
+  [['coach', 8566], ['coach', 8579], ['minibus', 8590], ['coach', 8602], ['cab', 8614], ['taxi', 8620], ['cab', 8626], ['coach', 8638], ['coach', 8651], ['taxi', 8663]].forEach(([kind, ref], i) => {
+    const p = P.at(at(ref), -half - 8.6);
+    kit.place(`parked_${kind}`, p.x, kit.streetY(p.x, p.z), p.z, p.heading + 0.02 * ((i % 3) - 1), at(ref));
+  });
+
+  // Median: bare grass with a few bushes at first, columns of debdaru and palms by the park.
+  const row = (a, b, every, kinds, scale) => {
+    for (let s = at(a); s < Math.min(L - 6, at(b)); s += every) {
+      const i = P.indexAt(s);
+      const gap = kit.medianGap[i];
+      if (P.y[i] > 0.12 || gap < 4 || kit.junctions?.some((q) => Math.abs(q - s) < 14)) continue;
+      const lat = half + 0.32 + gap * kit.rng.pick([0.3, 0.72]);
+      const p = P.at(s, lat);
+      if (!kit.isBlocked(p.x, p.z, 0.5)) kit.inst.add(kit.rng.pick(kinds), kit.matrix(s, lat, { y: 0.18, yaw: kit.rng() * 6.28, scale: kit.rng.range(...scale) }), s);
+    }
+  };
+  row(6170, 6520, 17, ['shrub', 'small_tree', 'shrub'], [0.5, 0.8]);
+  row(7760, 8190, 9, ['shrub', 'royal_palm', 'flower_shrub', 'shrub', 'date_palm'], [0.55, 0.85]);
+  row(8350, 8820, 5, ['debdaru', 'royal_palm', 'debdaru', 'flower_shrub'], [0.55, 0.75]);
+  return map;
+}
