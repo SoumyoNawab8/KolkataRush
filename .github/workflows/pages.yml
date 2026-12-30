@@ -1,4 +1,4 @@
-name: Publish the game
+name: Build the game
 
 on:
   push:
@@ -7,31 +7,47 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: mkdir site && cp dist/KolkataRush.html site/index.html
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      # The whole game in one file, to download from the page of this run.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: KolkataRush
+          path: dist/KolkataRush.html
+          if-no-files-found: error
+          retention-days: 30
+      - if: github.event.repository.has_pages
+        run: mkdir site && cp dist/KolkataRush.html site/index.html
+      - if: github.event.repository.has_pages
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site
+
+  # GitHub only offers Pages for a private repository on a paid plan. Without Pages this job is skipped.
+  publish:
+    needs: build
+    if: github.event.repository.has_pages
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

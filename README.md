@@ -21,7 +21,8 @@ still a bare concrete frame, as in the pictures taken there.
 
 ## Play
 
-**Online:** https://soumyonawab8.github.io/KolkataRush/
+**Download:** open the newest run under [Actions](https://github.com/SoumyoNawab8/KolkataRush/actions) and take `KolkataRush` from its
+artifacts (signed in, while the repository is private). Unpack it and double-click the file.
 
 **Offline:** `npm install`, then `npm run build`, writes `dist/KolkataRush.html`. It is the whole game in one file; double-click it.
 
@@ -206,7 +207,8 @@ The road mesh, barriers, traffic, minimap and progress bar all follow from the t
 
 ## Publish
 
-Every push to `main` builds the game and puts it on GitHub Pages (`.github/workflows/pages.yml`).
+Every push to `main` builds the game and keeps the file with that run for 30 days (`.github/workflows/pages.yml`). It also goes
+to GitHub Pages if the repository has that switched on.
 
 ## Rebuild
 
