@@ -81,6 +81,7 @@ export class CityKit {
     this.crowd = new Crowd(scene, this);
     this.blocked = new Map(); // footprints already taken by buildings and landmarks
     this.animated = [];
+    this.looks = []; // functions told of every new light: (look)
     this.waters = [];
     this.signalGain = 1.5;
     this.rooftopSigns = [];
@@ -1370,6 +1371,7 @@ export class CityKit {
     this.halo.visible = t.halo > 0.02;
     this.halo.material.opacity = 0.75 * Math.min(1, t.halo);
     this.signalGain = t.halo > 0 ? 2.4 : 1.5;
+    for (const g of this.looks) g(t);
   }
 
   update(time) {

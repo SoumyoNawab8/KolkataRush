@@ -1,9 +1,11 @@
-"""Spectators for the roadside: five people in the clothes of a Kolkata street, two levels of detail each.
+"""The people of both maps: five in the clothes of a Kolkata street and five dressed for the cold of the hills, three
+levels of detail each. They watch, walk, talk and sit, and ride in and on whatever is on the road.
 Run: blender -b -P tools/blender/build_people.py
 
-Built standing with the arms out, facing the game's +z. The game's vertex shader bends them at SHOULDER and ELBOW
-(see src/world/crowd.js), so those measures must match. What a polygon is made of is kept in the whole part of its u:
-0 skin, 1 first garment, 2 second garment, 3 hair, 4 shoes, 5 trim, 6 face (the whole part of v picks the face)."""
+Built standing with the arms out, facing the game's +z. The game bends them at SHOULDER and ELBOW, at the hip (0.90 up)
+and at the knee (0.48 up), see src/world/figure.js, so those measures must match. What a polygon is made of is kept in
+the whole part of its u: 0 skin, 1 first garment, 2 second garment, 3 hair, 4 shoes, 5 trim, 6 face, 7 wool (caps,
+scarves), 8 a white shirt or saffron vest, 9 the print of a Dhaka cap, 10 the stripes of an apron."""
 import math, os, random, sys
 import bpy, bmesh
 import numpy as np
@@ -15,7 +17,7 @@ from kit import export
 
 SHOULDER, ELBOW = (.185, 1.40), .28  # x and height of the joint, length of the upper arm
 ARM = Vector((.94, 0, -.342)).normalized()
-SKIN, ONE, TWO, HAIR, SHOE, TRIM, FACE = range(7)
+SKIN, ONE, TWO, HAIR, SHOE, TRIM, FACE, WOOL, PALE, DHAKA, APRON = range(11)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 COL = bpy.context.scene.collection
 sin, cos, pi = math.sin, math.cos, math.pi
@@ -177,7 +179,7 @@ def face_shape(p, soft):
     low = max(0, (1.595 - z) / .118)
     if low > .7:  # a chin has some width
         z += .118 * .30 * (low - .7) ** 1.5
-    x *= 1 - (.30 + .06 * soft) * low ** 1.6
+    x *= 1 - (.235 + .075 * soft) * low ** 1.9
     if y > 0:
         y *= 1 - .24 * smooth(.2, .9, low)
     else:
@@ -187,10 +189,13 @@ def face_shape(p, soft):
         d = (.030 - .007 * soft) * n * math.exp(-(x / (.0085 + .0055 * n)) ** 2)
         d += .006 * math.exp(-(x / .008) ** 2) * smooth(1.63, 1.61, z) * smooth(1.565, 1.6, z)
         ax = abs(x)
-        d -= .013 * g2(ax - .030, .016, z - 1.606, .0115)
-        d += .005 * g2(ax - .030, .010, z - 1.605, .0065)
+        d -= .0125 * g2(ax - .030, .017, z - 1.6065, .0115)
+        d += .0062 * g2(ax - .031, .0125, z - 1.6045, .0070)  # the eyeball under its lids
+        d -= .0016 * g2(ax - .031, .015, z - 1.6135, .0014)
         d += (.0045 - .003 * soft) * g2(ax - .026, .024, z - 1.624, .006)
-        d += .005 * g2(ax - .040, .018, z - 1.573, .016)
+        d += (.0055 + .0015 * soft) * g2(ax - .041, .017, z - 1.575, .015)
+        d -= .0030 * g2(ax - .030, .006, z - 1.552, .012)  # from the nose to the corner of the mouth
+        d += .0040 * g2(ax - .0125, .0055, z - 1.5665, .0060)  # wings of the nose
         d += .0088 * g2(x, .020, z - 1.541, .0042) + .0094 * g2(x, .017, z - 1.5315, .0045)
         d -= .0035 * g2(x, .021, z - 1.5365, .0018) + .003 * g2(x, .02, z - 1.519, .005)
         d += (.012 - .004 * soft) * g2(x, .019, z - 1.503, .012)
@@ -201,11 +206,16 @@ def face_shape(p, soft):
 def head(soft, tris):
     v, f = ball((0, .006, 1.595), (.0735, .093, .118), 96, 72)
     o = mesh([face_shape(p, soft) for p in v], f)
-    parts = [thin(o, int(tris * .72))]
+    parts = [thin(o, int(tris * .76))]
     for s in (-1, 1):
-        v, f = ball((s * .0745, .014, 1.588), (.0065, .017, .030), 10, 8)
-        parts.append(mesh([(p[0] + s * .006 * smooth(.0, .03, p[1]), p[1], p[2]) for p in v], f))
-    parts.append(thin(fuse([column([(1.40, 0, .012, .070, .060), (1.46, 0, .014, .053, .053), (1.52, 0, .016, .050, .052), (1.56, 0, .016, .046, .048)], 18)], .01, 2), int(tris * .12)))
+        v, f = ball((s * .0745, .014, 1.588), (.0072, .0175, .030), 16, 12)
+        ear = []
+        for q in v:
+            e, u = (q[1] - .014) / .0175, (q[2] - 1.588) / .030
+            hollow = .0055 * math.exp(-((e + .15) / .42) ** 2 - ((u - .1) / .5) ** 2)
+            ear.append((q[0] + s * (.008 * smooth(-.005, .03, q[1]) - hollow), q[1] + .004 * u, q[2] if u > -.5 else q[2] + .003))
+        parts.append(mesh(ear, f))
+    parts.append(thin(fuse([column([(1.40, 0, .012, .086, .064), (1.435, 0, .012, .068 - .008 * soft, .058), (1.47, 0, .014, .057 - .006 * soft, .054), (1.52, 0, .016, .054 - .005 * soft, .053), (1.56, 0, .016, .050, .050)], 18)], .01, 2), int(tris * .12)))
     return parts
 
 
@@ -215,20 +225,21 @@ def hair(soft, kind, tris):
     out = []
     for p in v:
         q = face_shape(p, soft) if p[1] > -.03 else Vector(p)
-        k = noise.noise(Vector((q.x * 60, q.y * 24, q.z * 30))) * .004
-        if kind == 'man' and q.y < 0 and q.z > 1.66:
-            k += .007  # brushed up in front
-        if kind == 'man' and q.z > 1.62:
-            # Thick on top, combed over from a parting on one side, in separate locks.
-            top = smooth(1.62, 1.69, q.z)
-            k += top * (.010 + .007 * sin(q.x * 150 + q.y * 55 + 3 * noise.noise(q * 25)) - .010 * g2(q.x - .035, .006, 0, 1))
-        elif kind != 'man' and q.z > 1.62:
-            k += .006 - .008 * g2(q.x, .004, 0, 1) + .0025 * sin(q.x * 260)  # a parting in the middle, combed back
+        k = noise.noise(Vector((q.x * 34, q.y * 16, q.z * 18))) * .003
+        top = smooth(1.62, 1.69, q.z)
+        if kind == 'shaved':
+            k = -.0075
+        elif kind == 'man':
+            # Thick on top, combed over from a parting on one side.
+            k += top * (.009 + .0022 * sin(q.x * 85 + q.y * 40 + 2 * noise.noise(q * 18)) - .006 * g2(q.x - .036, .007, 0, 1))
+            k += .004 * smooth(-.02, -.07, q.y) * top - .004 * (1 - top)  # up in front, clipped at the sides
+        elif q.z > 1.62:
+            k += .006 - .006 * g2(q.x, .005, 0, 1) + .0014 * sin(q.x * 150)  # a parting in the middle, combed back
         out.append(q * 1 + Vector((q.x, q.y, q.z - 1.6)).normalized() * k)
 
     def line(x, y):
         front = 1.652 + (.010 if kind != 'man' else 0) - .25 * max(0, abs(x) - .045)
-        side = 1.598 if kind == 'man' else 1.60
+        side = 1.598 if kind in ('man', 'shaved') else 1.60
         back = 1.515
         a = smooth(-.062, -.035, y)
         b = smooth(.02, .06, y)
@@ -241,9 +252,9 @@ def hair(soft, kind, tris):
         if h < 0:
             p.z -= h
         # Thin at the edge, so that it grows out of the skin.
-        out[i] = skull + (p - skull) * (1 - .085 * smooth(.022, 0, h))
+        out[i] = skull + (p - skull) * (1 - .062 * smooth(.020, 0, h) - .075 * smooth(.005, 0, h))
     o = mesh(out, keep)
-    parts = [thin(o, int(tris * .7))]
+    parts = [thin(o, int(tris * (.7 if kind in ('bun', 'braid', 'loose') else 1)))]
     if kind == 'bun':
         parts.append(thin(fuse([ball((0, .125, 1.575), (.052, .040, .048)), ball((0, .10, 1.58), (.03, .03, .03))], .008, 3), int(tris * .3)))
     if kind == 'braid':
@@ -251,7 +262,52 @@ def hair(soft, kind, tris):
         rs = [.030, .026, .025, .022, .018, .006]
         o = fuse([tube(pts, rs, 12)], .009, 1, lambda p, n: p + n * .005 * sin(p.z * 95 + (3.1 if p.x > 0 else 0)))
         parts.append(thin(o, int(tris * .3)))
+    if kind == 'loose':  # down to the shoulders, behind the ears
+        rows = []
+        for z, w, y, d in ((1.62, .080, .052, .050), (1.56, .084, .058, .046), (1.50, .088, .064, .038), (1.44, .096, .078, .030), (1.385, .092, .094, .024), (1.35, .078, .100, .012)):
+            rows.append((z, 0, y, w, d))
+        parts.append(thin(fuse([column(rows, 24)], .009, 2, lambda p, n: p + n * .0025 * sin(p.x * 150 + p.z * 12)), int(tris * .4)))
     return parts
+
+
+def beanie():
+    """Knitted cap with its edge turned up."""
+    v, f = ball((0, .012, 1.622), (.0885, .1065, .1100), 48, 30)
+    out = []
+    for q in v:
+        x, y, z = q
+        a = math.atan2(x, -y)
+        z = max(z, 1.632 - .10 * (y + .06))
+        k = 1 + .010 * sin(a * 30) * smooth(1.735, 1.70, z)
+        k += .028 * smooth(1.672, 1.664, z + .10 * (y + .06)) - .05 * smooth(1.637, 1.632, z + .10 * (y + .06))
+        out.append((x * k, .012 + (y - .012) * k, z))
+    return thin(mesh(out, f), 420)
+
+
+def topi():
+    """The Dhaka cap: a soft tapering drum, creased on top and higher on one side."""
+    rows = []
+    for z, k in ((1.640, 1.0), (1.652, 1.012), (1.68, .985), (1.705, .94), (1.722, .85), (1.727, .60)):
+        rows.append(((0, .012 + (z - 1.64) * .10, z), (.0865 * k, 0, .016 * smooth(1.64, 1.72, z)), (0, .1045 * k, -.002)))
+    return thin(fuse([loft(rows, 28)], .0075, 2), 260)
+
+
+def scarf(rnd=0):
+    """Wool wound round the neck, one end hanging in front."""
+    ring = [(sin(a) * .083, .014 - cos(a) * .080, 1.462 + .012 * cos(a) - .012 * (cos(a) > .3)) for a in [i / 14 * 2 * pi for i in range(15)]]
+    end = [(.045, -.082, 1.45), (.062, -.118, 1.38), (.066, -.136, 1.28), (.064, -.134, 1.17), (.062, -.128, 1.08)]
+    return fuse([tube(ring, [(.028, .034)] * 15, 12), tube(end, [(.030, .024), (.036, .014), (.040, .012), (.042, .012), (.042, .010)], 12)], .010, 2, wrinkle(.005, 16, 5))
+
+
+def quilted(step=.072, amp=.0085, seed=0):
+    """Padded cloth: rolls between rows of stitching, round the body and round the sleeves."""
+    w = wrinkle(.004, 9, seed)
+    def f(p, n):
+        t = (abs(p.x) - SHOULDER[0]) * ARM.x + (p.z - SHOULDER[1]) * ARM.z
+        k = smooth(.05, .10, t)
+        roll = lambda u: abs(sin(u * pi / step)) ** .6
+        return w(p + n * amp * (roll(p.z) * (1 - k) + roll(t) * k - .4), n)
+    return f
 
 
 def arm(s, girth=1.0):
@@ -283,8 +339,8 @@ def sleeve(s, length, r0, r1, seed=0):
 
 
 def leg(s, hem=.075, bare=False):
-    r = [.080, .084, .073, .060, .063, .058, hem]
-    return tube([(s * .085, .0, .93), (s * .090, -.002, .80), (s * .093, -.004, .62), (s * .095, -.004, .48), (s * .096, .006, .34), (s * .098, .010, .20), (s * .10, .012, .055)], r, 18)
+    r = [.080, .085, .074, .068, .061, .060, .063, .058, hem]
+    return tube([(s * .085, .0, .93), (s * .090, -.002, .80), (s * .093, -.004, .64), (s * .094, -.006, .54), (s * .095, -.005, .47), (s * .096, .003, .40), (s * .096, .009, .32), (s * .098, .010, .20), (s * .10, .012, .055)], r, 18)
 
 
 def shoe(s, sandal=False):
@@ -380,6 +436,66 @@ def woman_kameez():
     return [(ONE, top, 1050), (TRIM, hem, 150), (TWO, legs, 260), *[(TWO, h, 130) for h in half]], dict(soft=1, hair='braid', face=4, slim=.88)
 
 
+def man_jacket():
+    """Padded jacket, jeans, woollen cap: what most men of the hills wear from October to March."""
+    body = [(.81, 0, .004, .186, .134), (.86, 0, .002, .200, .146), (1.0, 0, -.004, .192, .140), (1.10, 0, -.004, .190, .138), (1.20, 0, -.004, .196, .138), (1.30, 0, -.002, .200, .130), (1.37, 0, .004, .194, .108), (1.41, 0, .008, .172, .090), (1.445, 0, .012, .112, .076), (1.475, 0, .014, .078, .070)]
+    top = fuse([column(body), sleeve(1, .50, .078, .056), sleeve(-1, .50, .078, .056)], .0095, 3, quilted())
+    collar = fuse([column([(1.44, 0, .013, .086, .078), (1.475, 0, .013, .084, .076), (1.505, 0, .013, .078, .070)], 24)], .009, 2)
+    zipper = strip(top, (-.007, 0, .007), [1.44 - .058 * i for i in range(11)], .004)
+    legs = fuse([leg(1, .068), leg(-1, .068), column([(.82, 0, .004, .135, .100), (.95, 0, .004, .140, .100)])], .011, 4, wrinkle(.008, 9, 12))
+    return [(ONE, top, 1150), (ONE, collar, 130), (TRIM, zipper, 30), (TWO, legs, 560), (WOOL, beanie(), 380)], dict(soft=.1, hair='man', face=0)
+
+
+def man_topi():
+    """An elder: tweed jacket open over a white shirt, and the Dhaka cap."""
+    body = [(.76, 0, .004, .196, .138), (.92, 0, .002, .188, .134), (1.0, 0, -.006, .176, .128), (1.10, 0, -.004, .172, .122), (1.20, 0, -.004, .182, .124), (1.30, 0, -.004, .194, .120), (1.37, 0, .002, .194, .102), (1.41, 0, .008, .166, .084), (1.445, 0, .012, .104, .070), (1.468, 0, .014, .068, .062)]
+    top = fuse([column(body), sleeve(1, .50, .073, .050), sleeve(-1, .50, .073, .050)], .010, 5, wrinkle(.006, 8, 15))
+    tree = BVHTree.FromPolygons([p.co.copy() for p in top.data.vertices], [tuple(q.vertices) for q in top.data.polygons])
+    on = lambda x, z, off: Vector((x, tree.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0].y - off, z))
+    zs = [1.445 - .035 * i for i in range(9)]
+    wide = lambda z: .004 + .040 * smooth(1.16, 1.44, z)
+    shirt = sheet([[on(wide(z) * k, z, .003) for k in (-1, -.5, 0, .5, 1)] for z in zs], .004)
+    lapels = [sheet([[on(s * wide(z), z, .008), on(s * (wide(z) + .032 * sin(pi * min(1, (i + 1) / 9))), z, .010)] for i, z in enumerate(zs)], .006) for s in (-1, 1)]
+    collar = fuse([column([(1.445, 0, .012, .070, .064), (1.480, 0, .014, .063, .059)], 20)], .007, 1)
+    legs = fuse([leg(1, .066), leg(-1, .066), column([(.82, 0, .004, .135, .100), (.95, 0, .004, .140, .100)])], .011, 4, wrinkle(.007, 8, 5))
+    return [(ONE, top, 1050), (PALE, shirt, 60), *[(ONE, l, 40) for l in lapels], (PALE, collar, 60), (TWO, legs, 460), (DHAKA, topi(), 260)], dict(soft=0, hair='man', face=2)
+
+
+def woman_chuba():
+    """The long wrapped gown of the hills over a blouse, with the striped apron of a married woman."""
+    blouse = fuse([column([(1.0, 0, .002, .124, .092)] + SLIM), sleeve(1, .49, .058, .044), sleeve(-1, .49, .058, .044)], .009, 4, wrinkle(.004, 9, 2))
+    gown = fuse([column([(.055, 0, .0, .182, .160), (.25, 0, .0, .180, .158), (.50, 0, .002, .178, .152), (.75, 0, .004, .178, .142), (.90, 0, .004, .174, .132), (1.02, 0, .002, .146, .112), (1.12, 0, -.002, .144, .106), (1.21, 0, -.010, .156, .122), (1.265, 0, -.016, .158, .130), (1.32, 0, -.006, .150, .108)])], .010, 4, fold(7, .007, 1.0, .06, 8))
+    straps = [sheet([[around(s * (.55 + .16 * k) if z < 1.40 else s * (.75 + .2 * k), z, .012) for k in (0, 1, 2)] for z in (1.29, 1.34, 1.385)] + [[Vector((s * (.082 + .020 * k), .012, 1.470 - .008 * k)) for k in (0, 1, 2)]] + [[Vector((s * (.082 + .020 * k), .108, z)) for k in (0, 1, 2)] for z in (1.39, 1.30)], .008) for s in (-1, 1)]
+    apron = sheet([[around(a, z, .018 + .004 * sin(a * 9 + z * 3)) for a in (-.62, -.4, -.2, 0, .2, .4, .62)] for z in (1.04, .95, .82, .66, .50, .34, .26)], .007)
+    belt = fuse([column([(1.03, 0, .002, .152, .118), (1.075, 0, .001, .151, .115)], 26)], .008, 1)
+    return [(TWO, blouse, 520), (ONE, gown, 860), *[(ONE, s, 40) for s in straps], (APRON, apron, 140), (WOOL, belt, 90)], dict(soft=.9, hair='braid', face=9, slim=.90)
+
+
+def woman_coat():
+    """Long padded coat, jeans and a scarf."""
+    body = [(.60, 0, .002, .176, .140), (.72, 0, .002, .180, .142), (.88, 0, .004, .176, .134), (.98, 0, .002, .158, .118), (1.05, 0, .002, .144, .108), (1.13, 0, -.002, .150, .110), (1.21, 0, -.010, .164, .128), (1.265, 0, -.014, .168, .134), (1.33, 0, -.004, .170, .114), (1.385, 0, .006, .166, .092), (1.42, 0, .010, .136, .078), (1.45, 0, .013, .088, .066)]
+    top = fuse([column(body), sleeve(1, .49, .067, .048), sleeve(-1, .49, .067, .048)], .0095, 3, quilted(.082, .0065, 4))
+    zipper = strip(top, (-.006, 0, .006), [1.40 - .076 * i for i in range(11)], .004)
+    legs = fuse([leg(1, .046), leg(-1, .046)], .011, 4, wrinkle(.005, 12, 9))
+    return [(ONE, top, 1150), (TRIM, zipper, 30), (WOOL, scarf(), 330), (TWO, legs, 300)], dict(soft=1, hair='loose', face=10, slim=.90)
+
+
+def monk():
+    """Maroon robes thrown over one shoulder, a saffron vest beneath, the head shaved."""
+    vest = fuse([column([(1.0, 0, .002, .150, .112)] + TORSO), sleeve(1, .10, .066, .064), sleeve(-1, .10, .066, .064)], .010, 4, wrinkle(.003))
+    skirt = fuse([column([(.06, 0, 0, .185, .165), (.25, 0, 0, .186, .164), (.50, 0, .002, .186, .156), (.75, 0, .004, .184, .146), (.92, 0, .004, .178, .136), (1.04, 0, .002, .164, .118), (1.09, 0, .002, .158, .114)])], .010, 4, fold(9, .011, 1.0, .06, 6, .010))
+    # The shawl: from the right hip up across the chest, over the left shoulder, hanging deep behind.
+    g = lambda a, z, k: Vector((sin(a) * (.176 + k + .012 * smooth(1.1, 1.3, z)), -cos(a) * (.126 + k), z))
+    rows = []
+    for i, (a, z, w) in enumerate([(-2.2, .98, .8), (-1.5, 1.00, .95), (-1.0, 1.05, 1.0), (-.5, 1.12, 1.05), (0, 1.20, 1.05), (.45, 1.29, .95), (.80, 1.375, .75)]):
+        rows.append([g(a + (k / 5 - .5) * -.32, z + (k / 5 - .5) * .32 * w, .012 + .007 * sin(k * 2.4 + i * .8)) for k in range(6)])
+    rows.append([Vector((.205 - .026 * k, .010 + .004 * k, 1.440 + .008 * k + .005 * sin(k * 2.1))) for k in range(6)])
+    for j, z in enumerate((1.34, 1.20, 1.04, .88, .74)):
+        rows.append([Vector((.205 - .044 * k, .118 + .034 * smooth(1.3, .9, z) + .011 * sin(k * 2.2 + j * .3), z)) for k in range(6)])
+    shawl = sheet(rows, .009)
+    return [(PALE, vest, 560), (ONE, skirt, 800), (ONE, shawl, 330)], dict(soft=.1, hair='shaved', face=3)
+
+
 # ------------------------------------------------------------------ putting a person together
 
 def finish(name, pieces, seed):
@@ -425,7 +541,7 @@ def finish(name, pieces, seed):
             p = me.vertices[me.loops[li].vertex_index].co
             if planar:
                 u, w, k = .5 + p.x / .17, (p.z - 1.472) / .232, FACE
-                w = min(.985, max(.015, w)) + face
+                w = min(.985, max(.015, w))  # which face it is, the game decides
             else:
                 a = math.atan2(p.x, -p.y) / (2 * pi) + .5
                 u, w, k = a, p.z, part
@@ -436,15 +552,16 @@ def finish(name, pieces, seed):
 
 
 OUT = []
-KIND = {'man_shirt': man_shirt, 'man_kurta': man_kurta, 'man_tee': man_tee, 'woman_sari': woman_sari, 'woman_kameez': woman_kameez}
+KIND = {'man_shirt': man_shirt, 'man_kurta': man_kurta, 'man_tee': man_tee, 'woman_sari': woman_sari, 'woman_kameez': woman_kameez,
+        'man_jacket': man_jacket, 'man_topi': man_topi, 'woman_chuba': woman_chuba, 'woman_coat': woman_coat, 'monk': monk}
 for n, (name, make) in enumerate(KIND.items()):
     clothes, look = make()
     slim = look.get('slim', 1)
     full = [(p, thin(o, t), None) for p, o, t in clothes]
     arms = [thin(arm(s, slim), 330) for s in (-1, 1)]
     full += [(SKIN, a, None) for a in arms]
-    full += [(SKIN, o, look['face']) for o in head(look['soft'], 1700)]
-    full += [(HAIR, o, None) for o in hair(look['soft'], look['hair'], 640)]
+    full += [(SKIN, o, look['face']) for o in head(look['soft'], 1900)]
+    full += [(HAIR, o, None) for o in hair(look['soft'], look['hair'], 900)]
     full += [(SHOE, thin(shoe(s, look['soft'] == 1), 70), None) for s in (-1, 1)]
     a = finish(name, full, n)
     OUT.append(a)
@@ -481,8 +598,8 @@ if '--look' in sys.argv:
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c'))
     COL.objects.link(cam)
     cam.data.type = 'ORTHO'
-    cam.data.ortho_scale = 8.2
-    cam.location, cam.rotation_euler = (3.2, -9, .9), (pi / 2, 0, 0)
+    cam.data.ortho_scale = 16.4
+    cam.location, cam.rotation_euler = (7.2, -9, .9), (pi / 2, 0, 0)
     sc.camera = cam
     sun = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN'))
     sun.data.energy, sun.rotation_euler = 4, (.9, .3, .4)
@@ -490,13 +607,14 @@ if '--look' in sys.argv:
     sc.world = bpy.data.worlds.new('w')
     sc.render.engine = 'BLENDER_WORKBENCH'
     sc.display.shading.show_cavity = True
-    sc.render.resolution_x, sc.render.resolution_y = 1800, 460
+    sc.render.resolution_x, sc.render.resolution_y = 2000, 280
     out = sys.argv[sys.argv.index('--look') + 1]
     sc.render.filepath = os.path.join(out, 'people.png')
     bpy.ops.render.render(write_still=True)
     cam.data.ortho_scale, cam.location = 1.0, (0, -9, 1.55)
-    sc.render.resolution_x, sc.render.resolution_y = 1800, 460
-    cam.data.ortho_scale = 1.4
+    sc.render.resolution_x, sc.render.resolution_y = 2400, 330
+    cam.data.ortho_scale = 3.05
+    cam.location.x = 1.35
     for i, o in enumerate(OUT[::3]):
         o.location = (i * .3 - .6, 0, 0)
         for p in o.data.vertices:

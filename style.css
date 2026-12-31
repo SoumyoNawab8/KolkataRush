@@ -98,10 +98,8 @@ button {
 .sign canvas { width: 172px; height: 172px; }
 .sign h2 { font-size: 25px; line-height: 1.08; font-weight: 700; }
 .sign p { font-size: 17px; }
-.sign .map-no {
-  display: inline-block; margin-bottom: 8px; padding: 1px 9px;
-  background: var(--taxi); color: var(--ink); border-radius: 4px; font-weight: 700;
-}
+.sign .seg { margin-bottom: 9px; }
+.sprint #lap { display: none; }
 .sign dl { display: flex; gap: 22px; margin-top: 12px; }
 .sign dt, .sign dd { white-space: nowrap; }
 dt { font-size: 14px; opacity: .85; }
@@ -113,6 +111,9 @@ legend { float: left; padding: 0; font-size: 16px; }
 fieldset > legend { grid-column: 1; }
 .seg { display: flex; border-radius: 8px; background: rgba(28, 42, 78, .82); padding: 3px; }
 #optWeather { flex-wrap: wrap; }
+.seg.long { position: relative; }
+.seg.long::after { content: ''; position: absolute; right: 18px; top: 50%; width: 8px; height: 8px; margin-top: -7px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
+.seg select { flex: 1; min-width: 0; min-height: 40px; padding: 0 36px 0 14px; border: 0; border-radius: 6px; appearance: none; background: var(--chalk); color: var(--ink); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
 #optQuality button { padding: 0 7px; }
 .seg button { flex: 1; min-height: 40px; padding: 0 10px; border-radius: 6px; font-size: 16px; white-space: nowrap; }
 .seg button[aria-pressed='true'] { background: var(--chalk); color: var(--ink); font-weight: 700; }
@@ -329,7 +330,8 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   .sign { grid-template-columns: clamp(42px, 13vh, 58px) minmax(0, 1fr); gap: 12px; padding: 9px 13px; }
   .sign canvas { width: clamp(42px, 13vh, 58px); height: clamp(42px, 13vh, 58px); }
   .sign h2 { font-size: clamp(14px, 2.3vw, 19px); white-space: nowrap; }
-  .sign p, .sign .map-no { display: none; }
+  .sign p { display: none; }
+  .sign .seg { margin-bottom: 4px; }
   .sign dl div:first-child dt { display: none; } /* a distance speaks for itself */
   .sign dl { gap: 14px; margin-top: 3px; }
   .sign dl div { display: flex; align-items: baseline; gap: 6px; }
@@ -417,7 +419,7 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   #menu h1 { font-size: clamp(40px, 4.6vw, 60px); }
   .sign { grid-template-columns: 116px 1fr; padding: 11px 16px; }
   .sign canvas { width: 116px; height: 116px; }
-  .sign .map-no { margin-bottom: 4px; }
+  .sign .seg { margin-bottom: 5px; }
   .sign dl { margin-top: 6px; }
   .options { gap: 8px; }
   #btnRace { min-height: 62px; margin-top: 0; font-size: 31px; }
@@ -467,7 +469,8 @@ kbd { font: inherit; font-weight: 700; color: var(--taxi); }
   .sign { grid-template-columns: 58px minmax(0, 1fr); gap: 12px; padding: 9px 13px; }
   .sign canvas { width: 58px; height: 58px; }
   .sign h2 { font-size: clamp(15px, 4.6vw, 20px); white-space: nowrap; }
-  .sign p, .sign .map-no { display: none; }
+  .sign p { display: none; }
+  .sign .seg { margin-bottom: 4px; }
   .sign dl div:first-child dt { display: none; } /* a distance speaks for itself */
   .sign dl { gap: 14px; margin-top: 3px; }
   .sign dl div { display: flex; align-items: baseline; gap: 6px; }

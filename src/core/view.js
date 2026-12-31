@@ -67,6 +67,14 @@ const EASE = {
   ],
   low: [],
 };
+/**
+ * The hill road is lighter to draw than the city, which leaves Low room for a soft sun shadow and, in the wet, for a
+ * small mirror in the road. A machine that cannot keep up gives them back first. To be called before the view is made.
+ */
+export function hillTiers() {
+  Object.assign(QUALITY.low, { shadow: 1024, shadowReach: 38, mirror: { scale: 0.25, reach: 90, every: 2, wet: true } });
+  EASE.low = [(q) => ({ mirror: { ...q.mirror, reach: 0 } }), () => ({ still: true })];
+}
 /** The steps that may be taken at any time; HOT is kept for when nothing else has helped. */
 const usualSteps = (name) => EASE[name].length - (EASE[name].at(-1) === HOT ? 1 : 0);
 const eased = (name, steps) => EASE[name].slice(0, steps).reduce((o, step) => ({ ...o, ...step(o) }), QUALITY[name]);
@@ -310,9 +318,9 @@ export class View {
   #easeTo(steps) {
     this.ease = steps;
     this.q = eased(this.tier, steps);
-    this.post.setSamples(this.q.post.samples);
+    this.post?.setSamples(this.q.post.samples);
     this.mirror.configure(this.q.mirror);
-    this.probe.setReach(this.q.probe.reach);
+    if (this.probe.on) this.probe.setReach(this.q.probe.reach);
     this.resize();
     this.onEase?.(this.q);
   }
@@ -376,8 +384,11 @@ export class View {
       this.#picture(f);
       return;
     }
+    // Low mirrors only a road that is wet.
+    const dry = this.q.mirror.wet && shared.uWet.value < 0.45;
+    if (dry) shared.uReflect.value = 0;
     // On modest machines the road mirror is redrawn every other frame; its own matrix keeps it in place in between.
-    if ((this.mirror.on || this.probe.on) && (jump || ++this.tick % this.q.mirror.every === 0)) {
+    if (!dry && (this.mirror.on || this.probe.on) && (jump || ++this.tick % this.q.mirror.every === 0)) {
       this.onMirror?.(true); // light trees are plenty for a reflection
       this.probe.render(f.pose, this.hidden);
       this.mirror.render(this.camera, f.pose);

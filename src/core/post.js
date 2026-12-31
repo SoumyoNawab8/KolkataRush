@@ -261,6 +261,8 @@ const FINAL = `${COMMON}
 
 const target = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o });
 
+const FOG_LAMP = new THREE.Color('#ffc23a');
+
 export class Post {
   /** o: { samples, ao, fog, blur } sample counts from the quality tier. */
   constructor(renderer, scene, camera, o) {
@@ -389,7 +391,7 @@ export class Post {
     const ch = Math.cos(f.pose.heading);
     a.uHeadPos.value.set(f.pose.x + sh * 1.9, f.pose.y + 0.7, f.pose.z + ch * 1.9);
     a.uHeadDir.value.set(sh, f.pose.slope - 0.04, ch).normalize();
-    a.uHeadColor.value.set('#fff0d8').multiplyScalar(2.4 * (f.beam || 0));
+    a.uHeadColor.value.set('#fff0d8').lerp(FOG_LAMP, f.yellow || 0).multiplyScalar(2.4 * (f.beam || 0));
     a.uLampCount.value = f.lamps.length;
     f.lamps.forEach((l, i) => a.uLamps.value[i].copy(l.p));
 

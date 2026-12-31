@@ -13,8 +13,8 @@ const FLAT = ['road', 'wear', 'sideRoad', 'asphalt', 'grass', 'medianGrass', 'pa
 const SMALL = /^(fence|balustrade|barricade|shrub|flower_shrub|small_tree|pier_base|booth|signal_pole|water_tank|crowd)$/;
 
 /** Marks what the mirror should draw: anything that stands up, and every light and glow. */
-export function markMirrored(scene, mat, skip = []) {
-  const flat = new Set(FLAT.map((k) => mat[k]));
+export function markMirrored(scene, mat, skip = [], ground = []) {
+  const flat = new Set([...FLAT.map((k) => mat[k]), ...ground]);
   scene.traverse((o) => {
     if (o.isLight) o.layers.enable(MIRROR);
     if (o.material && flat.has(o.material)) o.layers.enable(GROUND);

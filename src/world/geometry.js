@@ -38,7 +38,7 @@ export function sweep(path, profile, { from = 0, to = path.length, vScale = 1, u
       const [l1, h1] = p[j + 1];
       const len = Math.hypot(l1 - l0, h1 - h0) || 1e-6;
       const nr = -(h1 - h0) / len;
-      const nu = (l1 - l0) / len;
+      const nu = len > 1e-4 ? (l1 - l0) / len : 1; // a strip of no width still needs a direction, or it is lit as not-a-number
       for (let e = 0; e < 2; e++) {
         const lat = e ? l1 : l0;
         const h = e ? h1 : h0;

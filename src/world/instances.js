@@ -18,7 +18,8 @@ export class InstanceBatcher {
 
   /**
    * parts: [{ geometry, material, cast, receive }]
-   * range: 'far' things (buildings) stay visible longer than 'near' things (street furniture)
+   * range: 'far' things (buildings) stay visible longer than 'near' things (street furniture), and those longer than
+   *        'fine' ones (goods in a shop window)
    * thin:  whether low quality settings may drop some of them
    * keep:  remember where each one stands and which instance draws it, so that it can break
    */
@@ -83,7 +84,7 @@ export class InstanceBatcher {
   /** s: metres along the player's carriageway. on, back: whether the camera sees the road that way. */
   update(s, near, far, { on, back }) {
     for (const c of this.chunks) {
-      const reach = c.range === 'far' ? far : near;
+      const reach = c.range === 'far' ? far : c.range === 'fine' ? near * 0.4 : near;
       c.mesh.visible = c.to > s - (back ? reach : AROUND) && c.from < s + (on ? reach : AROUND);
     }
   }

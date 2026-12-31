@@ -46,6 +46,7 @@ const ADS = [
 export default {
   id: 'eco-park-nicco-park-circuit',
   number: 1,
+  short: 'Kolkata',
   name: 'Eco–Nicco Park circuit',
   via: 'Eco Park to Nicco Park and back',
   seed: 2026,
@@ -302,6 +303,8 @@ export default {
     crowd.line(home1.ps + 6, home1.ps + 90, 2, 0.85, true);
     for (let s = S + 240; s < F - 240; s += some.range(170, 320)) crowd.line(s, s + some.range(4, 13), some.int(1, 2), 0.8, true);
     for (const t of kit.stalls) crowd.atStall(t);
+    crowd.stroll(S - 20, F, 70);
+    crowd.stroll(S + 20, F, 46, true);
 
     // Lamps and planting, following what lines each stretch.
     kit.lamps(18, L - 30, { single: (s) => s > at(6000) && s < at(8480), grey: (s) => s >= at(8480) });

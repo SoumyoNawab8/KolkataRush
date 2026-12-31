@@ -96,17 +96,23 @@ export class CarPhysics {
     this.nitroOn = input.nitro > 0 && this.nitro > 0.005 && input.gas > 0 && vf > 6;
     this.nitro = clamp(this.nitro + (this.nitroOn ? -T.nitroDrain : T.nitroFill) * dt, 0, 1);
 
+    // On a mountain road the gradient decides. Uphill the engine has the car's weight to pull; downhill the weight leans on
+    // the nose: the brakes take longer and the light tail slides further.
+    const lie = this.track.hills ? clamp((this.slope * (vf < 0 ? -1 : 1)) / 0.09, -1, 1) : 0;
+    const climb = Math.max(0, lie);
+    const fall = Math.max(0, -lie);
+
     let a = 0;
     // Out of fuel the engine only coughs.
     const cut = (this.shift > 0 ? 0.25 : 1) * (this.fuel > 0 ? 1 : 0.4);
     if (vf >= -0.5) {
-      a += Math.min(T.traction * tune.traction * this.grip, (T.power * tune.power * this.power) / Math.max(vf, 1)) * this.throttle * cut;
+      a += Math.min(T.traction * tune.traction * this.grip, (T.power * tune.power * this.power) / Math.max(vf, 1)) * this.throttle * cut * (1 - 0.22 * climb);
       if (this.nitroOn) a += Math.min(7.5, T.nitroPower / Math.max(vf, 1));
     }
     this.braking = false;
     if (input.brake > 0) {
       if (vf > 1) {
-        a -= T.brake * this.grip * input.brake;
+        a -= T.brake * this.grip * input.brake * (1 - 0.3 * fall);
         this.braking = true;
       } else if (vf > -10) a -= T.reverse * input.brake;
     } else if (vf < -0.5) a += input.gas > 0 ? T.brake : 4;
@@ -115,7 +121,7 @@ export class CarPhysics {
       this.braking = true;
     }
     a -= Math.sign(vf) * (T.drag * tune.drag * vf * vf + (Math.abs(vf) > 0.2 ? T.roll : 0) + (input.gas ? 0 : 1.4 * Math.min(1, Math.abs(vf))));
-    a -= 9.8 * this.slope * 0.6;
+    a -= 9.8 * this.slope * (this.track.hills ? 1.15 : 0.6);
     vf += a * dt;
     if (input.gas === 0 && input.brake === 0 && Math.abs(vf) < 0.25) vf = 0;
     this.ax = a;
@@ -151,7 +157,7 @@ export class CarPhysics {
     cos = Math.cos(this.heading);
     vf = wx * sin + wz * cos;
     vl = wx * cos - wz * sin;
-    const gripT = (this.drifting ? (this.handbrake ? 1.7 : 3.4) : 10) * (0.35 + 0.65 * this.grip);
+    const gripT = (this.drifting ? (this.handbrake ? 1.7 : 3.4) * (1 - 0.32 * fall) : 10) * (0.35 + 0.65 * this.grip);
     this.gripK = damp(this.gripK, gripT, gripT > this.gripK ? 4 : 14, dt);
     const before = Math.hypot(vf, vl);
     vl *= Math.exp(-this.gripK * dt);

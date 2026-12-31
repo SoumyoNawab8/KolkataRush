@@ -20,6 +20,10 @@ export const shared = {
   uProbe: { value: new THREE.Vector4() }, // where the probe stands, and how much it counts
   uCity: { value: new THREE.Color() }, // tone of the hazy skyline seen in glass
   uStreet: { value: new THREE.Color() }, // streetlight washing the lowest storeys at night
+  // Colour grade of a picture that is drawn straight to the screen (hill/cover.js); zero changes nothing.
+  uGradeLo: { value: new THREE.Vector3() },
+  uGradeHi: { value: new THREE.Vector3() },
+  uGradeMix: { value: new THREE.Vector2() },
 };
 
 /** Four channels of tiling fractal noise at different scales; one lookup replaces many hashes. */
@@ -363,7 +367,7 @@ export function weather(mat, kind, { lanes = false, still = false } = {}) {
     Object.assign(shader.uniforms, shared);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;${sways ? '\nuniform float uTime; uniform vec3 uWind;' : ''}`).replace('#include <project_vertex>', (sways ? SWAY : '') + VERT);
     let f = shader.fragmentShader
-      .replace('#include <common>', (lanes ? '#define ROAD_LANES\n' : '') + HEAD)
+      .replace('#include <common>', (lanes ? '#define ROAD_LANES\n' : '') + (reflective ? '#define COVER_WET\n' : '') + HEAD)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{ ${SURFACE[kind]} }`);
     if (glossy) f = f.replace('float wetMask = 0.0;', STREET).replace('#include <lights_fragment_maps>', GLOSS);
     if (kind === 'facade' || kind === 'masonry') f = f.replace('#include <emissivemap_fragment>', STREETLIT + (kind === 'facade' ? '\n totalEmissiveRadiance = totalEmissiveRadiance * roomLit + roomDay;' : ''));

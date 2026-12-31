@@ -15,15 +15,15 @@
 
 import * as THREE from 'three';
 
-const STEP = 3; // metres between samples
-const CELL = 64; // metres per cell of the lookup grid
+export const STEP = 3; // metres between samples
+export const CELL = 64; // metres per cell of the lookup grid
 const ARC = 1.5; // metres between samples in a U-turn
-const GRID = 8; // metres from the player's place on the grid to the line
-const CAMBER = 0.08; // how much higher the middle of a carriageway is than its edges
+export const GRID = 8; // metres from the player's place on the grid to the line
+export const CAMBER = 0.08; // how much higher the middle of a carriageway is than its edges
 const { clamp, euclideanModulo: mod } = THREE.MathUtils;
 
 /** Moving average that leaves the ends alone. */
-function soften(a, r) {
+export function soften(a, r) {
   const out = new Float32Array(a.length);
   for (let i = 0; i < a.length; i++) {
     const w = Math.min(r, i, a.length - 1 - i);

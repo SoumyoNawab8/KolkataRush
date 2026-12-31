@@ -31,6 +31,7 @@ Object.assign(shared, {
   uBoxCount: { value: 0 },
   uBeam: { value: new THREE.Vector4() }, // headlamps: place and strength
   uBeamDir: { value: new THREE.Vector3(0, 0, 1) },
+  uBeamColor: { value: new THREE.Color(1, 0.95, 0.86) },
 });
 
 const PARS = `
@@ -44,7 +45,7 @@ const PARS = `
   uniform vec4 uBox[ ${BOXES} ];
   uniform vec4 uBoxSize[ ${BOXES} ];
   uniform vec4 uBeam;
-  uniform vec3 uBeamDir;
+  uniform vec3 uBeamDir, uBeamColor;
   float lampCover = 0.0;
 
   /** Light left after the cars between p and a lamp 'far' metres away in direction l. */
@@ -125,7 +126,7 @@ const LIGHT = `
         vec3 l = normalize( vec3( 0.0, 1.1, 0.0 ) - v );
         float power = uBeam.w * spread * dip * 1300.0 / dd * ( 1.0 - smoothstep( 70.0, 120.0, z ) );
         if ( power > 0.004 ) {
-          directLight.color = vec3( 1.0, 0.95, 0.86 ) * power * boxShade( wp, normalize( - v ), sqrt( dd ), 1 );
+          directLight.color = uBeamColor * power * boxShade( wp, normalize( - v ), sqrt( dd ), 1 );
           directLight.direction = normalize( ( viewMatrix * vec4( l, 0.0 ) ).xyz );
           RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
         }
@@ -272,7 +273,7 @@ export class LampLight {
     for (let i = 0; i < n; i++) {
       const c = cars[i];
       shared.uBox.value[i].set(c.x, c.z, Math.sin(c.heading), Math.cos(c.heading));
-      shared.uBoxSize.value[i].set(c.length / 2, c.width / 2, c.y0, c.y1);
+      shared.uBoxSize.value[i].set(c.length / 2, c.width / 2, c.y0 + (c.y || 0), c.y1 + (c.y || 0));
     }
   }
 

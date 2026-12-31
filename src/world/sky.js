@@ -40,6 +40,21 @@ export const TIMES = {
     grade: { saturation: 1.06, contrast: 0.2, shadows: [0.93, 0.99, 1.09], highlights: [1.04, 1.0, 0.95], grain: 0.022, vignette: 0.3 },
     lamps: 0, windows: 0.32, glow: 0.95, sign: 0.92, halo: 0, headlight: 0, bloom: 0.16, bloomThreshold: 1.35,
   },
+  // Sunrise over the Himalaya: rose and gold on the snows, blue shade in the valleys, mist lying low.
+  dawn: {
+    label: 'Himalayan dawn', pano: 'golden',
+    zenith: '#3f6fb4', mid: '#a9b0d2', horizon: '#ffc3a0', ground: '#8b8494',
+    sunDir: dir(0.8, 0.34, -0.42), sunDisc: '#ffe0b0', sunGlow: '#ffa06a', sunPower: 90, haze: 0.62, cityGlow: '#000000', cloudUnder: '#6e4a44', cloudSun: ['#ffb08a', 1.9],
+    vapour: { cover: 0.24, base: 2300, thick: 500, sheet: 0, cirrus: 1 },
+    cloudLit: '#e2bcb8', cloudDark: '#8b84a4', stars: 0,
+    light: '#ffc9a0', lightPower: 4.3,
+    hemiSky: '#b9c9ec', hemiGround: '#8a8070', hemi: 1.3,
+    env: 0.85, fog: '#d8c3c8', fogDensity: 0.00062, exposure: 1.08, hdri: 0.32, hdriGain: 1.1,
+    mist: 0.0042, mistHeight: 7, mistColor: '#d9c8d2', mistGlow: 0.24, shafts: 0.5, wet: 0.16, reflect: 1,
+    city: '#a99aa2', street: '#000000', alpenglow: 1, sea: 1,
+    grade: { saturation: 1.1, contrast: 0.16, shadows: [0.95, 0.99, 1.08], highlights: [1.04, 1.0, 0.96], grain: 0.018, vignette: 0.24 },
+    lamps: 0, windows: 0.4, glow: 1, sign: 0.92, halo: 0, headlight: 0, bloom: 0.16, bloomThreshold: 1.35,
+  },
   night: {
     label: 'New Town night',
     zenith: '#050812', mid: '#0c1220', horizon: '#2a2520', ground: '#0d0d10',
@@ -263,6 +278,7 @@ const domeMaterial = () =>
       tA: { value: null }, tB: { value: null }, cA: { value: null }, cB: { value: null }, uK: { value: 0 }, tNoise: shared.tNoise, tVol: { value: null }, uClock: { value: 0 },
       uAurora: { value: 0 }, uFlash: { value: 0 }, uBolt: { value: new THREE.Vector4() }, uDrift: { value: new THREE.Vector4() }, uDriftK: { value: 0 },
       uSunDir: { value: new THREE.Vector3() }, uDisc: { value: new THREE.Color() }, uMoon: { value: 0 }, uStars: { value: 0 }, uPixel: { value: 0.0012 },
+      uGradeLo: shared.uGradeLo, uGradeHi: shared.uGradeHi, uGradeMix: shared.uGradeMix,
     },
     vertexShader: `varying vec3 vDir;
       void main() {
@@ -510,7 +526,7 @@ export class Atmosphere {
       const u = this.airPaint.uniforms;
       for (const k of ['zenith', 'mid', 'horizon', 'ground', 'sunGlow', 'cityGlow']) u[k].value.copy(t[k]);
       u.sunDir.value.copy(t.sunDir);
-      u.tHdri.value = hdri(t.key.split(':')[0]);
+      u.tHdri.value = hdri(t.pano || t.key.split(':')[0]);
       u.hdri.value = t.hdri;
       u.hdriGain.value = t.hdriGain;
       u.haze.value = t.haze;

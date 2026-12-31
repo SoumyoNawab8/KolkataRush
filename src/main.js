@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { TRACKS } from './tracks/index.js';
 import { Track } from './core/track.js';
-import { View, QUALITY } from './core/view.js';
+import { OpenTrack } from './core/openTrack.js';
+import { View, QUALITY, hillTiers } from './core/view.js';
 import { Input, isTouch } from './core/input.js';
 import { Sound } from './core/audio.js';
 import { Effects } from './core/effects.js';
@@ -12,8 +13,9 @@ import { markMirrored, MIRROR } from './core/reflection.js';
 import { MAX_LAMPS } from './core/post.js';
 import { CAMERAS, ChaseCamera } from './core/chaseCamera.js';
 import { Atmosphere, TIMES } from './world/sky.js';
-import { CHANGING, WEATHERS, Weather } from './world/weather.js';
+import { CHANGING, PLAINS, WEATHERS, Weather } from './world/weather.js';
 import { shared } from './world/shading.js';
+import { dry, setGrade } from './world/hill/cover.js';
 import { World } from './world/world.js';
 import { LampLight } from './world/lampLight.js';
 import { createTextures, setAnisotropy } from './world/textures.js';
@@ -33,8 +35,16 @@ const STEP = 1 / 120; // physics tick
 const STORE = 'kolkata-rush';
 const LEG = 8000; // metres of racing that fuel and bodywork are balanced for: over a longer race both are used up more slowly
 
+/** The lights and weathers a map offers, as [key, label]. */
+const skiesOf = (def) => ({
+  times: def.times || [['day', 'Hazy day'], ['golden', 'Golden hour'], ['night', 'Night']],
+  weathers: def.weathers
+    ? [...def.weathers.map((k) => [k, WEATHERS[k]]), [CHANGING, 'Changing']]
+    : [[CHANGING, 'Changing'], ...PLAINS.map((k) => [k, WEATHERS[k]])],
+});
+
 const store = {
-  data: { best: {}, settings: { laps: 3, time: 'day', weather: CHANGING, quality: 'auto', car: 'jhor', paints: {}, muted: false, camera: 0 } },
+  data: { best: {}, settings: { laps: 3, time: 'day', weather: CHANGING, quality: 'auto', map: '', route: '', skies: {}, car: 'jhor', paints: {}, muted: false, camera: 0 } },
   load() {
     try {
       const d = JSON.parse(localStorage.getItem(STORE));
@@ -44,14 +54,24 @@ const store = {
     } catch { /* storage blocked: play on with defaults */ }
     const s = this.data.settings;
     if (![1, 2, 3].includes(s.laps)) s.laps = 3;
-    if (!TIMES[s.time]) s.time = 'day';
-    if (s.weather !== CHANGING && !WEATHERS[s.weather]) s.weather = CHANGING;
+    // Each map keeps the light and weather it was last driven in. The address tells which map where nothing can be stored.
+    const wanted = location.hash.slice(1);
+    const def = TRACKS.find((t) => t.id === wanted) || TRACKS.find((t) => t.id === s.map) || TRACKS[0];
+    s.map = def.id;
+    s.skies = { ...s.skies };
+    const { times, weathers } = skiesOf(def);
+    if (s.skies[def.id] || def !== TRACKS[0]) Object.assign(s, { time: times[0][0], weather: weathers[0][0], ...s.skies[def.id] });
+    if (!times.some(([k]) => k === s.time)) s.time = times[0][0];
+    if (!weathers.some(([k]) => k === s.weather)) s.weather = CHANGING;
+    this.def = def;
     if (s.quality !== 'auto' && !QUALITY[s.quality]) s.quality = 'auto';
     s.car = carById(s.car).id;
     s.paints = { ...s.paints };
     delete s.paint;
   },
   save() {
+    const { map, skies, time, weather } = this.data.settings;
+    skies[map] = { time, weather };
     try {
       localStorage.setItem(STORE, JSON.stringify({ ...this.data, look: 2 }));
     } catch { /* storage blocked: best times last for this visit only */ }
@@ -75,6 +95,7 @@ class Game {
     };
 
     await step('Starting the engine', 0.05);
+    if (store.def.line) hillTiers();
     this.view = new View(document.getElementById('scene'), this.settings.quality === 'low');
     const { renderer, scene } = this.view;
     setAnisotropy(Math.min(this.touch ? 4 : 12, renderer.capabilities.getMaxAnisotropy()));
@@ -83,16 +104,19 @@ class Game {
     this.textures = createTextures();
     this.textures.foliage = await loadFoliage(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 
-    await step('Surveying Biswa Bangla Sarani', 0.4);
-    this.track = new Track(TRACKS[0]);
+    const { def } = store;
+    this.words = { survey: 'Surveying Biswa Bangla Sarani', build: 'Building New Town', sample: 'Biswa Bangla Gate', ...def.words };
+    await step(this.words.survey, 0.4);
+    this.track = def.line ? new OpenTrack(def) : new Track(def);
+    if (this.track.open) this.track.setRoute(this.settings.route);
 
-    await step('Building New Town', 0.5);
+    await step(this.words.build, 0.5);
     this.world = new World(scene, this.track, this.textures);
     this.world.kit.forest.bake(renderer);
 
     await step('Warming up the traffic', 0.72);
     this.air = new Atmosphere(renderer, scene);
-    this.weather = new Weather(this.air);
+    this.weather = new Weather(this.air, def.weathers);
     this.wind = { x: 0, z: 0 };
     this.shelter = 1;
     this.phys = new CarPhysics(this.track);
@@ -104,6 +128,8 @@ class Game {
     this.fx = new Effects(scene, this.textures, this.car);
     this.ambient = new Ambient(scene);
     this.traffic = new Traffic(scene, this.track, this.world.kit.mat);
+    this.trains = this.world.trains;
+    if (this.trains) this.traffic.extra = this.trains.cars;
     this.rivals = new Rivals(scene, this.track, this.textures, this.car.wheelParts, this.settings.car);
     this.rivals.holes = this.phys.holes;
     for (const p of this.rivals.phys) p.rival = true;
@@ -117,7 +143,12 @@ class Game {
     this.shoutAt = new THREE.Vector3();
     this.own = { length: 4.5, width: 1.86, y0: 0.22, y1: 1.12 };
 
-    markMirrored(scene, this.world.kit.mat, [this.ambient.points, this.ambient.rain, this.ambient.splash, this.fx.particles.points, this.fx.water.points]);
+    markMirrored(scene, this.world.kit.mat, [this.ambient.points, this.ambient.rain, this.ambient.splash, this.fx.particles.points, this.fx.water.points], this.world.kit.flat);
+    if (this.track.hills) {
+      for (const root of [this.car.root, ...this.rivals.fleet.movers]) dry(root);
+      for (const root of this.traffic.meshes) dry(root, true);
+      for (const c of this.trains.cars) dry(c.root, true);
+    }
     // The cabin is only ever seen from inside, never in the road.
     this.cockpit.root.traverse((o) => o.layers.disable(MIRROR));
 
@@ -149,6 +180,9 @@ class Game {
       this.world.setReach(q);
       if (q.shadow !== shadow || q.shadowReach !== shadowReach) this.air.setShadowSize(q.shadow, q.shadowReach);
       this.cockpit.every = q.turns ? 1 : 3;
+      // The map of shadows is no longer drawn; the soft dark patches under the cars remain.
+      this.air.sun.shadow.intensity = q.still ? 0 : 1;
+      renderer.shadowMap.autoUpdate = !q.still;
     };
     this.weather.onChange = (_, fresh) => this.relight(fresh);
     this.weather.onStrike = (far) => this.sound.thunder(far);
@@ -202,6 +236,9 @@ class Game {
     const shadows = q.shadow > 0;
     this.air.sun.castShadow = shadows;
     if (shadows) this.air.setShadowSize(q.shadow, q.shadowReach);
+    if (shared.uTaps) shared.uTaps.value = q.post ? 9 : 4;
+    renderer.shadowMap.autoUpdate = true;
+    this.air.sun.shadow.intensity = 1;
     this.air.setDetail(q.sky);
     renderer.shadowMap.enabled = shadows;
     this.lampLight.configure(q.street, this.view.camera);
@@ -231,7 +268,10 @@ class Game {
   chooseCar(id) {
     this.settings.car = id;
     const fresh = [this.car.build(id), ...this.rivals.build(id)].filter(Boolean);
-    for (const g of fresh) markMirrored(g, this.world.kit.mat);
+    for (const g of fresh) {
+      markMirrored(g, this.world.kit.mat);
+      if (this.track.hills) dry(g);
+    }
     this.view.ready(fresh).then(() => this.swapCar());
   }
 
@@ -278,6 +318,10 @@ class Game {
     this.fx.setLook(now);
     this.ambient.setLook(now);
     this.view.setTime(now, fresh, flash);
+    if (this.weather.hills) {
+      setGrade(now, !!this.view.post);
+      this.air.sun.shadow.radius = 2.2 * now.soft;
+    }
     this.setLamps();
   }
 
@@ -343,7 +387,10 @@ class Game {
     shared.uWet.value = w.wet;
     shared.uRain.value = w.now.rain * this.shelter;
     const soaked = Math.max(0, w.wet - 0.35) / 0.65;
-    phys.grip = 1 - soaked * 0.2;
+    // Snow, rime and rolling hailstones hold a tyre even less than water does.
+    const { cover, stones, frost, soak } = w.lying;
+    shared.uCover?.value.set(cover, stones, frost, soak);
+    phys.grip = 1 - Math.max(soaked * 0.2, cover * 0.3, stones * 0.26, frost * 0.1);
     const across = this.wind.x * Math.cos(phys.heading) - this.wind.z * Math.sin(phys.heading);
     phys.gust = across * Math.max(0, w.now.wind - 0.5) * 0.5;
   }
@@ -352,20 +399,42 @@ class Game {
     const { ui, settings } = this;
     const save = () => store.save();
     ui.setTrack(this.track);
-    ui.segment('optLaps', Array.from({ length: this.track.def.maxLaps }, (_, i) => [i + 1, i ? `${i + 1} laps` : '1 lap']), settings.laps, (v) => {
+    ui.segment('optMap', TRACKS.map((t) => [t.id, t.short]), settings.map, (v) => {
+      if (v === settings.map) return;
+      save();
+      settings.map = v;
+      try {
+        localStorage.setItem(STORE, JSON.stringify({ ...store.data, look: 2 }));
+      } catch { /* storage blocked: the address carries the choice */ }
+      history.replaceState(null, '', `#${v}`);
+      location.reload();
+    });
+    const { open, def } = this.track;
+    const { times, weathers } = skiesOf(def);
+    document.getElementById('raceLegend').textContent = open ? 'Route' : 'Race';
+    if (open) ui.segment('optLaps', Object.entries(def.routes).map(([k, r]) => [k, r.name]), this.track.route, (v) => {
+      settings.route = v;
+      this.track.setRoute(v);
+      ui.setTrack(this.track);
+      this.resetCar();
+      this.setLaps();
+      this.tap();
+      save();
+    });
+    else ui.segment('optLaps', Array.from({ length: this.track.def.maxLaps }, (_, i) => [i + 1, i ? `${i + 1} laps` : '1 lap']), settings.laps, (v) => {
       settings.laps = v;
       this.setLaps();
       this.tap();
       save();
     });
-    ui.segment('optTime', [['day', 'Hazy day'], ['golden', 'Golden hour'], ['night', 'Night']], settings.time, (v) => {
+    ui.segment('optTime', times, settings.time, (v) => {
       settings.time = v;
       if (v !== 'night' && settings.weather === 'aurora') this.pick('optWeather', (settings.weather = CHANGING));
       this.applyTime();
       this.tap();
       save();
     });
-    ui.segment('optWeather', [[CHANGING, 'Changing'], ...Object.entries(WEATHERS)], settings.weather, (v) => {
+    ui.segment('optWeather', weathers, settings.weather, (v) => {
       settings.weather = v;
       if (v === 'aurora' && settings.time !== 'night') this.pick('optTime', (settings.time = 'night'));
       this.applyTime();
@@ -487,9 +556,9 @@ class Game {
 
   // ------------------------------------------------------------ race flow
 
-  /** Best times are kept for each number of laps. */
+  /** Best times are kept for each number of laps, or for each route. */
   get record() {
-    return `${this.track.def.id}:${this.track.laps}`;
+    return `${this.track.def.id}:${this.track.open ? this.track.route : this.track.laps}`;
   }
 
   setLaps() {
@@ -503,6 +572,7 @@ class Game {
 
   resetCar() {
     this.phys.reset(this.track.grid, -1.75);
+    this.trains?.reset(this.phys.road.ps);
     this.traffic.reset(this.phys);
     this.rivals.reset(this.track.grid);
     this.fx.clear();
@@ -551,8 +621,8 @@ class Game {
       () => ui.countdown('3'), () => ui.countdown('2'), () => ui.countdown('1'), () => ui.countdown('Go'),
       () => ui.notify('Near miss, nitro up'),
       () => ui.notify('1st 2nd 3rd 4th place'),
-      () => ui.checkpoint(-1, 'Biswa Bangla Gate', 61.23, -1.5),
-      () => ui.checkpoint(-1, 'Biswa Bangla Gate', 84.56, 0.5),
+      () => ui.checkpoint(-1, this.words.sample, 61.23, -1.5),
+      () => ui.checkpoint(-1, this.words.sample, 84.56, 0.5),
       () => ui.driftResult(790),
       () => ui.damage({ front: 0.2, rear: 0.5, left: 0.9, right: 0.2, total: 0.48 }),
       () => ui.shout('সাবাশ!', 0.3, 0.4),
@@ -653,7 +723,7 @@ class Game {
       damage: this.damage.total,
       broken: this.world.breakables.count,
       bill: this.world.breakables.bill + Math.round(this.damage.total * 340) * 1000,
-      finishName: this.track.landmarks[0].name,
+      finishName: this.track.landmarks.at(this.track.open ? -1 : 0).name,
       order: this.rivals.order(phys, time),
     });
     this.ui.show('finish', this.touch);
@@ -791,8 +861,9 @@ class Game {
     const wasNitro = phys.nitroOn;
     phys.step(dt, input);
     if (phys.nitroOn && !wasNitro) this.sound.nitro();
+    this.trains?.update(dt, phys, this.state === 'race');
     this.traffic.update(dt, phys, this.rivals.phys);
-    this.rivals.update(dt, phys, this.traffic.cars);
+    this.rivals.update(dt, phys, this.trains ? [...this.traffic.cars, ...this.trains.cars] : this.traffic.cars);
     if (this.state === 'race') for (const h of this.world.breakables.touch(phys)) this.smash(h);
     for (const p of this.rivals.phys) {
       const away = Math.abs(this.track.gap(p.s, phys.s));
@@ -817,7 +888,7 @@ class Game {
         this.sound.checkpoint();
         this.nextCp++;
       }
-      if (!this.bannered && phys.s % this.track.lap > 250) this.banner();
+      if (!this.track.open && !this.bannered && phys.s % this.track.lap > 250) this.banner();
       const over = phys.s - this.track.goal;
       if (over >= 0) this.finish(over / Math.max(phys.speed, 1));
 
@@ -1091,9 +1162,9 @@ class Game {
     this.sky ??= new THREE.Color();
     this.sky.copy(now.hemiSky).multiplyScalar(now.hemi * 0.55);
     this.cockpit.update({
-      phys: this.phys, dt, clock: this.clock, lamps: this.lamps, dark: now.headlight, rain: Math.min(1, now.rain * this.shelter + (now.rain > 0.02 ? this.fx.water.glass * 0.8 : 0)), wet,
+      phys: this.phys, dt, clock: this.clock, lamps: this.lamps, dark: now.headlight, rain: Math.min(1, (now.rain + now.snow * 0.3 + now.hail * 0.2) * this.shelter + (now.rain > 0.02 ? this.fx.water.glass * 0.8 : 0)), wet,
       signal: this.signal.side, blinkOn: this.signal.on, damage: this.damage, light: this.sky,
-      weather: kind === 'front' ? 'Dust storm' : WEATHERS[kind] || '',
+      weather: kind === 'front' ? 'Dust storm' : WEATHERS[kind] || '', ice: Math.max(this.weather.lying.cover, this.weather.lying.stones),
     });
   }
 
@@ -1101,6 +1172,43 @@ class Game {
   neighbours({ x, z }, count) {
     const d = (c) => (c.x - x) ** 2 + (c.z - z) ** 2;
     return [...this.rivals.near(x, z, 90).map((r) => r.at), ...this.traffic.nearest(x, z, count)].sort((a, b) => d(a) - d(b)).slice(0, count);
+  }
+
+  /** The toy train is heard from where it is, and announced where it is about to cross the road. */
+  railway(dt) {
+    const { trains, phys } = this;
+    for (const e of trains.events) {
+      const { x, z } = e.t.cars[0].at;
+      const near = Math.max(0, 1 - Math.hypot(x - phys.x, z - phys.z) / 420) ** 1.5;
+      if (this.state === 'race') this.sound.whistle(near, e.t === trains.steam);
+    }
+    trains.events.length = 0;
+    const { ps } = phys.road;
+    const next = this.state === 'race' && trains.plan.crossings.find(([a, b]) => ps < b && ps > a - 260);
+    if (next && trains.onCrossing(next)) {
+      if (this.crossing !== next) this.ui.notify('Toy train on the crossing', 1800);
+      this.crossing = next;
+      this.ding = (this.ding || 0) - dt;
+      if (this.ding <= 0) {
+        this.ding = 0.5;
+        this.sound.bell(Math.max(0.1, 1 - Math.abs(next[0] - ps) / 280));
+      }
+    } else if (!next) this.crossing = null;
+  }
+
+  /** Banks of fog drift across a mountain road, and yellow lamps cut through them. */
+  banks(ps) {
+    const { now } = this.weather;
+    if (now.banks > 0.01 || this.banked) {
+      const thick = 1 + (this.world.fogBank(ps, this.clock) - 1) * now.banks;
+      this.view.scene.fog.density = now.fogDensity * thick;
+      this.banked = now.banks > 0.01;
+    }
+    const yellow = now.fogLamps || 0;
+    if (yellow === this.yellow) return;
+    this.yellow = yellow;
+    shared.uBeamColor?.value.setRGB(1 + 0.9 * yellow, 0.95 + 0.25 * yellow, 0.86 - 0.6 * yellow);
+    this.car.beam.material.color.setRGB(1, 0.87 - 0.27 * yellow, 0.63 - 0.5 * yellow);
   }
 
   // ------------------------------------------------------------ frame
@@ -1144,6 +1252,8 @@ class Game {
     this.traffic.clock = this.clock;
     this.traffic.render(live ? this.acc : 0);
     this.rivals.render(live ? this.acc / STEP : 1, shown, { lamps: this.weather.now.headlight > 0.3, dark: this.weather.now.headlight });
+    this.trains?.render(shown, this.clock, this.wind, this.view.camera, this.view.drawHeight);
+    if (shown && this.trains) this.railway(dt);
     if (shown) this.watch(dt);
     if (state === 'finished') {
       // The sheet fills in as the others come home.
@@ -1163,17 +1273,18 @@ class Game {
     this.seat(shown);
 
     const { ps } = phys.road;
+    if (this.track.hills) this.banks(ps);
     this.world.update(this.clock, ps, this.view.camera, Object.assign(this.star, { x: pose.x, y: pose.y, z: pose.z, s: ps }));
     this.air.follow(pose.x, pose.y, pose.z, pose.heading);
     this.lampLight.update(phys.road, this.weather.now.lamps);
-    this.lampLight.boxes([Object.assign(this.own, { x: pose.x, z: pose.z, heading: pose.heading }), ...this.neighbours(pose, 3)]);
+    this.lampLight.boxes([Object.assign(this.own, { x: pose.x, y: pose.y, z: pose.z, heading: pose.heading }), ...this.neighbours(pose, 3)]);
     this.fx.setViewport(this.view.drawHeight, this.view.camera.fov);
     shared.uTime.value = this.clock % 3600;
     const beam = this.lamps ? (0.12 + 0.88 * this.weather.now.headlight) * this.car.beamLeft : 0;
     const { headL, headR } = this.car.ok;
     this.lampLight.beam(pose, beam, headL === headR ? 0 : headL ? 0.56 : -0.56);
-    this.ambient.update({ time: this.clock % 3600, dt: shown, scale: this.fx.viewScale, vx: phys.vx, vz: phys.vz, wind: this.wind, shelter: this.shelter, beam, pose });
-    this.sound.update(phys, this.state === 'race' ? 1 : this.state === 'finished' ? 0.45 : 0, { rain: this.weather.now.rain * (0.3 + 0.7 * this.shelter), wind: this.weather.gust, wet: this.weather.wet, water: this.fx.water.depth, inside: this.inside });
+    this.ambient.update({ fall: this.weather.now.fall, time: this.clock % 3600, dt: shown, scale: this.fx.viewScale, vx: phys.vx, vz: phys.vz, wind: this.wind, shelter: this.shelter, beam, pose });
+    this.sound.update(phys, this.state === 'race' ? 1 : this.state === 'finished' ? 0.45 : 0, { rain: this.weather.now.rain * (0.3 + 0.7 * this.shelter), wind: this.weather.gust, wet: this.weather.wet, hail: this.weather.now.hail * this.shelter, water: this.fx.water.depth, inside: this.inside });
 
     this.cheer(dt);
     if (this.state === 'race') {
@@ -1190,7 +1301,7 @@ class Game {
     }
     this.view.frame++;
     this.view.render({
-      dt, movers, sun: this.air.sun, pose, beam: beam * (this.inside ? 0.5 : 1), // less glare for eyes right behind the lamps
+      yellow: this.yellow, dt, movers, sun: this.air.sun, pose, beam: beam * (this.inside ? 0.5 : 1), // less glare for eyes right behind the lamps
       lamps: this.weather.now.halo > 0.05 ? this.world.lampsNear(phys.road, MAX_LAMPS) : [],
     });
   }

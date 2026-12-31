@@ -28,7 +28,6 @@ export class UI {
     const { def } = track;
     $('mapName').textContent = def.name;
     $('mapVia').textContent = def.via;
-    document.querySelector('.map-no').textContent = `Map ${def.number}`;
     this.preview = new RouteMap($('mapPreview'), track, { line: '#f4f7fa', width: 15, labels: SIGN_FONT, pad: 44 });
     this.mini = new RouteMap($('minimap'), track, { line: '#f4f7fa', casing: 'rgba(12,22,46,.75)', width: 11, pad: 30 });
     $('routePins').innerHTML = '';
@@ -40,8 +39,10 @@ export class UI {
     });
   }
 
-  /** The race that was chosen: how many laps, and the best time over as many. */
-  race({ laps, goal }, best) {
+  /** The race that was chosen: how many laps or which route, and the best time over it. */
+  race({ laps, goal, open, def, route }, best) {
+    document.body.classList.toggle('sprint', !!open); // no laps to count
+    if (open) $('mapVia').textContent = def.routes[route].via;
     $('mapKm').textContent = `${(goal / 1000).toFixed(1)} km`;
     $('mapBest').textContent = best ? formatTime(best.time) : 'Not set';
     $('bestLine').textContent = best ? `Best ${formatTime(best.time)}` : '';
@@ -66,6 +67,17 @@ export class UI {
   segment(id, options, value, onChange) {
     const root = $(id);
     root.innerHTML = '';
+    // A long list, like the weather of a whole year in the hills, folds into a drop-down.
+    const long = options.length > 8;
+    root.classList.toggle('long', long);
+    if (long) {
+      const s = document.createElement('select');
+      s.setAttribute('aria-label', root.closest('fieldset')?.querySelector('legend')?.textContent || '');
+      for (const [key, label] of options) s.add(new Option(label, key, false, key === value));
+      s.onchange = () => onChange(s.value);
+      root.append(s);
+      return;
+    }
     for (const [key, label] of options) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -81,7 +93,9 @@ export class UI {
   }
 
   press(id, key) {
-    for (const x of $(id).children) x.setAttribute('aria-pressed', String(x.dataset.key === key));
+    const list = $(id).querySelector('select');
+    if (list) list.value = key;
+    else for (const x of $(id).children) x.setAttribute('aria-pressed', String(x.dataset.key === key));
   }
 
   /** What the chosen car is good at, each measured against the best of the four. */

@@ -76,10 +76,13 @@ export class Rivals {
   /** car: the id of the one the player drives. */
   constructor(scene, track, tex, wheel, car) {
     this.track = track;
+    this.narrow = track.half / 8; // the places and lines below are for a carriageway sixteen metres wide
+    this.lines = LINES.map((l) => l * this.narrow);
+    if (track.open) this.lines.push(0); // down the middle, between the two lanes of traffic
     const designs = rivalsTo(car);
     this.fleet = new RivalFleet(scene, tex, wheel, designs);
     this.list = designs.map((design, i) => ({
-      i, name: design.name, dot: design.dot, engine: design.engine, ...DRIVERS[i],
+      i, name: design.name, dot: design.dot, engine: design.engine, ...DRIVERS[i], home: DRIVERS[i].home * this.narrow,
       phys: new CarPhysics(track), pose: {}, input: { ...NOBODY },
       at: { x: 0, y: 0, z: 0, heading: 0, length: 4.55, width: 1.92, y0: 0.22, y1: 1.12 },
     }));
@@ -112,7 +115,8 @@ export class Rivals {
     this.clock = 0;
     this.playerPace = 40;
     for (const r of this.list) {
-      const [ahead, lat] = GRID[r.i];
+      const ahead = GRID[r.i][0];
+      const lat = GRID[r.i][1] * this.narrow;
       r.phys.reset(s + ahead, lat);
       Object.assign(r, { want: lat, think: r.i * 0.011, react: 0.12 + Math.random() * 0.25, time: null, stuck: 0, back: 0, hurt: 0, mood: Math.random(), wave: Math.random() * 9 });
       r.out = false;
@@ -156,7 +160,7 @@ export class Rivals {
     const seen = [];
     for (const c of traffic) {
       const ds = this.track.gap(p.s, c.s);
-      if (ds > -12 && ds < far) seen.push({ ds, lat: c.lat, drift: c.vLat, v: c.speed, hl: c.type.length / 2, hw: c.type.width / 2 });
+      if (ds > -12 && ds < far) seen.push({ ds, lat: c.lat, drift: c.vLat, v: c.speed * (c.way ?? 1), hl: c.type.length / 2, hw: c.type.width / 2 });
     }
     for (const o of [player, ...this.phys]) {
       if (o === p) continue;
@@ -204,11 +208,11 @@ export class Rivals {
     // Bends are taken on the inside; on the straight everyone has a place of their own. A U-turn is entered wide.
     const { k: bend } = track.C.at(p.s + 12 + v * 0.9, 0, (r.ahead ??= {}));
     const hairpin = Math.abs(bend) > 0.05 || Math.abs(p.road.k) > 0.05;
-    const line = hairpin ? r.home * 0.6 - 1.5 : clamp(r.home - bend * 420, -5, 5);
+    const line = hairpin ? r.home * 0.6 - 1.5 * this.narrow : clamp(r.home - bend * 420, -5 * this.narrow, 5 * this.narrow);
     let best = -Infinity;
     let want = r.want;
     const drift = p.vx * p.road.rx + p.vz * p.road.rz;
-    for (const l of LINES) {
+    for (const l of this.lines) {
       let time = 4.5;
       for (const o of seen) {
         time = Math.min(time, this.#meets(o, p.lat - l, drift, l, v));
@@ -281,7 +285,7 @@ export class Rivals {
   #rescue(r) {
     const p = r.phys;
     const { nitro, topSpeed, fuel } = p;
-    p.reset(p.s, clamp(r.stuck > 6 ? r.want : p.lat, -5.5, 5.5));
+    p.reset(p.s, clamp(r.stuck > 6 ? r.want : p.lat, -5.5 * this.narrow, 5.5 * this.narrow));
     Object.assign(p, { nitro, topSpeed, fuel });
     r.stuck = r.back = 0;
   }

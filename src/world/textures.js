@@ -14,7 +14,7 @@ export function setAnisotropy(v) {
   maxAniso = v;
 }
 
-function canvas(w, h, draw) {
+export function canvas(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -22,7 +22,7 @@ function canvas(w, h, draw) {
   return c;
 }
 
-function toTexture(c, { srgb = true, repeat = true, aniso = maxAniso } = {}) {
+export function toTexture(c, { srgb = true, repeat = true, aniso = maxAniso } = {}) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -31,7 +31,7 @@ function toTexture(c, { srgb = true, repeat = true, aniso = maxAniso } = {}) {
 }
 
 /** Scatter single-pixel-ish grain over a canvas. */
-function grain(g, w, h, rng, count, lo, hi, alpha, size = 1.6) {
+export function grain(g, w, h, rng, count, lo, hi, alpha, size = 1.6) {
   for (let i = 0; i < count; i++) {
     const v = rng.range(lo, hi) | 0;
     g.fillStyle = `rgba(${v},${v},${v},${alpha})`;
@@ -41,7 +41,7 @@ function grain(g, w, h, rng, count, lo, hi, alpha, size = 1.6) {
 }
 
 /** Blotch that wraps across tile edges so the texture stays seamless. */
-function blotch(g, w, h, x, y, r, color) {
+export function blotch(g, w, h, x, y, r, color) {
   for (const ox of [-w, 0, w]) {
     for (const oy of [-h, 0, h]) {
       const cx = x + ox;
@@ -57,7 +57,7 @@ function blotch(g, w, h, x, y, r, color) {
 }
 
 /** Builds a tangent-space normal map from the brightness of a canvas. */
-function normalFrom(src, strength = 1) {
+export function normalFrom(src, strength = 1) {
   const { width: w, height: h } = src;
   const d = src.getContext('2d').getImageData(0, 0, w, h).data;
   const c = canvas(w, h, (g) => {

@@ -33,6 +33,7 @@ export class World {
 
   setQuality(q) {
     this.setReach(q);
+    this.kit.realLamps = q.street.count > 0;
     this.kit.inst.setDensity(q.density);
     for (const m of this.kit.mat.detailed) {
       m.userData.normalMap ??= m.normalMap;
@@ -47,6 +48,17 @@ export class World {
     if (dir < 0) lamps.reverse();
     const i = lamps.findIndex((l) => (l.s - ps) * (dir < 0 ? -1 : 1) > -9);
     return i < 0 ? [] : lamps.slice(i, i + count);
+  }
+
+  /** The toy trains, on a map that has them. */
+  get trains() {
+    return this.hooks.trains;
+  }
+
+  /** Thickness of the fog around the player, against the usual: banks of it lie across a mountain road. */
+  fogBank(s, time) {
+    const a = Math.sin(s / 71 + time * 0.05) + Math.sin(s / 173 - time * 0.021 + 2) + 0.6 * Math.sin(s / 31 + 1);
+    return 0.5 + 1.15 * Math.max(0, Math.min(1, a * 0.36 + 0.42));
   }
 
   setStartLights(n) {
@@ -65,7 +77,9 @@ export class World {
     const e = camera.matrixWorld.elements;
     const { rx, rz } = this.track.P.at(s, 0, (this.here ??= {}));
     const along = (-e[8] * rz + e[10] * rx) / (Math.hypot(e[8], e[10]) || 1);
-    const view = { on: along > -0.35, back: along < 0.35 };
+    // A mountain road winds back past itself: what lies behind along the road may stand in plain sight ahead.
+    const { open } = this.track;
+    const view = { on: open || along > -0.35, back: open || along < 0.35 };
     this.kit.forest.update(camera, s, view);
     this.kit.crowd.update(camera, star);
     this.kit.inst.update(s, this.near, this.far, view);

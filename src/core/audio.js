@@ -201,7 +201,7 @@ export class Sound {
   }
 
   /** Called every frame with the car's state; level fades everything for menus and pause. */
-  update(p, level, { rain = 0, wind = 0, wet = 0, water = 0, inside = false } = {}) {
+  update(p, level, { rain = 0, wind = 0, wet = 0, hail = 0, water = 0, inside = false } = {}) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
     if (this.fitted !== this.engine) {
@@ -224,6 +224,8 @@ export class Sound {
     smooth(this.rain.g.gain, air * rain * (inside ? 0.05 : 0.13), t, 0.4);
     smooth(this.patter.f.frequency, inside ? 520 : 950, t, 0.2);
     smooth(this.patter.g.gain, air * rain * (inside ? 0.34 : 0.15), t, 0.4);
+    // Hail: every stone on the roof is heard by itself.
+    if (hail > 0.05 && Math.random() < hail * 0.5) this.#burst(1800 + Math.random() * (inside ? 1400 : 4200), 0.02 + Math.random() * 0.04, air * hail * (inside ? 0.3 : 0.16) * (0.3 + Math.random()), 'bandpass');
     smooth(this.gale.f.frequency, 260 + wind * 420, t, 0.4);
     smooth(this.gale.g.gain, air * wind * wind * (inside ? 0.16 : 0.34), t, 0.3);
     smooth(this.spray.g.gain, level * Math.max(0, wet - 0.4) * v * (inside ? 0.05 : 0.12), t, 0.1);
@@ -422,6 +424,25 @@ export class Sound {
       this.#tone('sawtooth', f * 1.03, f * 0.96, 0.34, 0.07);
       this.#tone('sawtooth', f, f * 0.93, 0.3, 0.05, 0.4);
     }
+  }
+
+  /** The toy train. near: 0..1. The steam engine's whistle is a chord with a breath of steam, the diesel has two horns. */
+  whistle(near, steam) {
+    if (near <= 0.01) return;
+    if (!steam) {
+      for (const f of [311, 370, 466]) this.#tone('sawtooth', f, f * 0.99, 1.1, 0.05 * near);
+      return;
+    }
+    for (const [at, dur] of [[0, 0.35], [0.45, 1.2]]) for (const f of [622, 740, 932]) {
+      this.#tone('triangle', f * 0.93, f, dur, 0.075 * near, at);
+      this.#tone('sine', f * 2.01, f * 2.03, dur, 0.02 * near, at);
+    }
+  }
+
+  /** Bell of a level crossing, one stroke. */
+  bell(near) {
+    this.#tone('sine', 1180, 1174, 0.42, 0.11 * near);
+    this.#tone('triangle', 2740, 2730, 0.2, 0.035 * near);
   }
 
   /** The nearer the strike, the sooner and sharper the crack. */

@@ -735,7 +735,7 @@ export class Cockpit {
     g.font = `500 23px ${SIGN_FONT}`;
     g.fillStyle = '#9fc0e4';
     g.fillText(s.weather, 398, 238);
-    g.fillText(s.wet > 0.6 ? 'Road wet' : 'Road dry', 398, 266);
+    g.fillText(s.ice > 0.4 ? 'Road white' : s.wet > 0.6 ? 'Road wet' : 'Road dry', 398, 266);
     t.needsUpdate = true;
   }
 }

@@ -2,16 +2,25 @@
 //   (await import('/tools/autopilot.js')).attach(rush)
 export function attach(game, { aggression = 1, drift = false } = {}) {
   const { track } = game;
-  let lane = -1.75;
+  const wide = track.half / 8; // lanes below are those of a carriageway sixteen metres wide
+  let lane = -1.75 * wide;
   game.autopilot = (p) => {
     const v = Math.max(p.speed, 5);
     // Pick the lane with the most room ahead.
     let best = -Infinity;
-    for (const l of [-5.25, -1.75, 1.75, 5.25]) {
+    let free = 90; // how fast whatever is ahead in that lane allows
+    for (const l of track.open ? [-3.6, -1.6, 0, 1.6, 3.6] : [-5.25, -1.75, 1.75, 5.25]) {
       let room = 160;
-      for (const c of game.traffic.cars) {
+      let hold = 90;
+      for (const c of [...game.traffic.cars, ...game.traffic.extra]) {
         const ds = track.gap(p.s, c.s);
-        if (ds > -5 && ds < 160 && Math.abs(c.lat - l) < 2.4) room = Math.min(room, ds);
+        // Where a train will be by the time the car gets there, and how soon that is for what comes the other way.
+        const at = c.type.train ? c.lat + c.vLat * Math.min(3, Math.max(0, ds) / v) : c.lat;
+        const long = c.type.train ? 8 : 5;
+        if (ds > -long && ds < 220 && Math.abs(at - l) < c.type.width / 2 + (track.open ? 1.2 : 1.5)) {
+          room = Math.min(room, c.way < 0 ? (ds * v) / (v + c.speed) : ds);
+          if (track.open && ds > 0) hold = Math.min(hold, (c.way < 0 || c.type.train ? 0 : c.speed) + Math.sqrt(Math.max(0, ds - 9) * 17));
+        }
       }
       for (const r of game.rivals?.phys || []) {
         const ds = track.gap(p.s, r.s);
@@ -21,14 +30,15 @@ export function attach(game, { aggression = 1, drift = false } = {}) {
       if (score > best + (l === lane ? -8 : 0)) {
         best = score;
         lane = l;
+        free = hold;
       }
     }
     const tight = Math.abs(p.road.k) > 0.05 || Math.abs(track.C.at(p.s + 9 + v * 0.42).k) > 0.05;
-    if (tight) lane = -1.75;
+    if (tight && !track.open) lane = -1.75;
     const t = track.C.at(p.s + (Math.abs(p.road.k) > 0.05 ? 5 + v * 0.2 : 9 + v * 0.42), lane);
     let d = Math.atan2(t.x - p.x, t.z - p.z) - p.heading;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    let vmax = 90;
+    let vmax = free;
     for (let a = 0; a < v * 1.8; a += 8) {
       const k = Math.abs(track.C.at(p.s + a).k);
       vmax = Math.min(vmax, Math.sqrt((17 * aggression) / Math.max(k, 1e-4) + a * 18));

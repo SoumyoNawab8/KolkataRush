@@ -1,6 +1,7 @@
 # Kolkata Rush
 
-A 3D street racer for the browser. Map 1 is a circuit of 15.9 km on real roads: from Eco Park Gate 1 down
+A 3D street racer for the browser with two maps, chosen at the top of the menu: a circuit in Kolkata and a mountain
+sprint on [Hill Cart Road in Darjeeling](#map-2-darjeeling). Map 1 is a circuit of 15.9 km on real roads: from Eco Park Gate 1 down
 Biswa Bangla Sarani, under Biswa Bangla Gate, past Nazrul Tirtha and over the bridge into Sector V, by Technopolis, over
 the Nabadiganta flyover and along the Nalban lake to the gate of Nicco Park. There it makes a U-turn through the median and
 comes back on the other carriageway to Gate 1, where a second U-turn closes the lap. A race is one, two or three laps.
@@ -26,6 +27,44 @@ The last 2.5 km, from Technopolis to Nicco Park, have their own places in `src/w
 and the painted garden walls after Technopolis, the blue pump houses, the sharp bend, the two metro stations of Sector V with
 the truss and portals that carry both lines, the flyover, the station by the Nalban lake, the food stalls, and the white gate of
 the amusement park with its forecourt, hawkers, coaster and waiting coaches. Shop, brand and company names are altered.
+
+## Map 2: Darjeeling
+
+Hill Cart Road, from the tea gardens up to Ghum and down into Darjeeling, beside the rails of the toy train. *Route* in the
+menu offers two lengths:
+
+- **Standard sprint**, 3.4 km: Ghum station, Batasia Loop, the bends hung with prayer flags, Darjeeling. About 112 seconds
+  for a clean run, all of it level or downhill.
+- **Endurance climb**, 6.3 km: starts at Margaret's Deck and climbs 112 m through the tea gardens to Ghum first. About four minutes.
+
+The road drops 142 m from Ghum to the finish, and the gradient changes how the car drives: it gains speed more slowly uphill,
+needs nearly half as much road again to stop on the steepest descent, and slides further there with the handbrake on.
+The road is one-way for the race and nearly empty: three or four vehicles at a time, all going the way you go. They are jeep taxis, small vans,
+the school van, the bus to Siliguri, painted lorries and motorcycles, with people in them. A steam train and a diesel train run on the rails, whistle, and cross the road at
+four level crossings. They give way to nobody.
+
+*Himalayan dawn* (pink light on the snow peaks, mist in the valley) exists only here, and so does the weather of the hills, each
+with its own light and colour grade:
+
+| Season | Weather | What it does |
+| --- | --- | --- |
+| Autumn | Clear sky, *Sea of clouds* | The snow peaks stand clear; cloud fills the valley below the road |
+| Winter | *Winter frost*, *Snowfall* | White needles and roofs; snow settles on what is level, wheels press tracks into it |
+| Spring | *Spring haze*, *Thunderstorm*, *Hailstorm* | Dust hides the peaks; lightning; hailstones lie on the road and roofs |
+| Monsoon | *Misty mountain fog*, *Drizzle*, *Monsoon rain* | Fog banks and yellow fog lamps; water runs down the road and streams swell on the hillside |
+
+*Cloudy* is there all year. *Changing* picks a season and goes through its weather in order.
+
+What is real and what is not: the line of the road comes from OpenStreetMap, drawn at seven tenths of its length, widened, and
+with its tightest bends opened out. About 15 km between Margaret's Hope and Ghum are left out. At Batasia it is the railway that turns
+the full circle, not the road; here the road goes round with it. Heights are set by hand to suit the race. Street
+View was used only to look at; houses are typical of the area and shop names are made up. Everything on this map is modelled and
+painted in code, in `src/world/hill`.
+
+Houses come in six ways of building seen along the road: plaster, white weatherboard, brown timber, concrete, the white colonial
+kind and corrugated iron, with closed verandas, bay windows, balconies and pointed eaves (`facades.js`, `town.js`). Every window is
+lit, curtained or dark by itself, up the hillside too. The skyline follows the Kangchenjunga range as seen from Darjeeling, from Jannu
+to Siniolchu, at nearly twice its true height (`SKYLINE` in `panorama.js`); after dark the villages on the ridges below it light up.
 
 ## Play
 
@@ -64,11 +103,11 @@ D-pad indicators, Menu pause. PlayStation pads use the buttons in the same place
 and pads that can rumble do so on hits and potholes.
 
 Nitro refills slowly by itself, faster while drifting, and by a chunk for each near miss.
-The best time and splits are kept in the browser's `localStorage`, separately for one, two and three laps.
+The best time and splits are kept in the browser's `localStorage`, separately for one, two and three laps and for each route in Darjeeling.
 
 ## Laps
 
-Choose one, two or three laps under *Race* in the menu; three (47.8 km) is the default and the most. The start gantry is also the finish line, and
+In Kolkata, choose one, two or three laps under *Race* in the menu; three (47.8 km) is the default and the most. The start gantry is also the finish line, and
 its banner announces the final lap and the finish. The HUD shows the lap you are on, and its route bar covers one lap.
 Fuel and damage are balanced for 8 km of racing and wear more slowly the longer the race is (`LEG` in `src/main.js`).
 
@@ -87,10 +126,10 @@ nobody waits. Your place and the gap to the next car are beside the clock.
 
 ## Traffic
 
-The traffic is what drives in Kolkata, modelled in Blender (`tools/blender/build_vehicles.py`): the yellow Ambassador taxi with
+On map 1 the traffic is what drives in Kolkata, modelled in Blender (`tools/blender/build_vehicles.py`): the yellow Ambassador taxi with
 its chrome and blue stripe, the taller new yellow cab with the skyline along its doors, the blue state bus, the maroon minibus and the longer sky-blue private bus with their hand-painted noses, the
 green and yellow auto with its driver, private hatchbacks in many colours, and motorcycles. A plainer model of each is drawn from
-55 m on. Lettering, routes and number plates are made up. How many of each there are is in `src/vehicle/traffic.js`.
+55 m on. Lettering, routes and number plates are made up. How many of each there are is in `src/vehicle/traffic.js`. The hill vehicles are in `src/vehicle/hillVehicles.js`.
 
 ## Damage
 
@@ -108,7 +147,9 @@ With *Changing*, the order is shuffled for every race and the opening is always 
 
 About 2,100 people stand at the start, the checkpoints, Biswa Bangla Gate, both U-turns, the tea stalls and in small groups between
 (`src/world/crowd.js`). They clap, wave, jump, film and hold placards as the car comes near, and what they call in Bengali
-appears over their heads. The clapping is made in code; the voices are recordings, packed into `src/core/cheer.data.js`:
+appears over their heads. Others walk along the footpaths, sit on the benches of the tea stalls, talk or look at their telephones; Darjeeling
+has its own people, in jackets, Dhaka caps, chubas and monks' robes. Bodies are built in Blender (`tools/blender/build_people.py`), the twelve
+faces, which blink, talk and smile, are painted in `src/world/faces.js`, and `src/world/figure.js` moves them. The same people drive and ride in the traffic and the trains. The clapping is made in code; the voices are recordings, packed into `src/core/cheer.data.js`:
 13 Bengali voices from [Sarvam AI](https://www.sarvam.ai) (Bulbul), each saying all 12 cheers.
 
 Hit things and they make fun of your driving instead; fall to third or fourth and they suggest you go home and play Ludo. These ten
@@ -169,7 +210,7 @@ The table shows each tier with nothing given up.
 | Ultra | 2 | 4096, soft | Three-quarter size, 700 m | Live, 512 px | Most samples | Full, detailed trees and people further out |
 | High | 2 | 2048, soft | Half size, 420 m | Live, 256 px | Full | Full |
 | Medium | 1.25 | 1024, soft | Quarter size, 200 m | Live, 128 px | Fewer samples | 70% |
-| Low | 1 | Contact shadow only | No | Sky and a painted skyline | No (tone mapping only) | 42% |
+| Low | 1 | Contact shadow only (Darjeeling: 1024, soft) | No (Darjeeling: quarter size, 90 m, on wet roads) | Sky and a painted skyline | No (tone mapping only) | 42% |
 
 These figures were taken before the map went on from Technopolis to Nicco Park and back, and before the traffic was remodelled.
 Full laps driven by the autopilot on a laptop with Intel Iris Xe graphics in a 958 x 842 window, where *Auto* picks High.
@@ -203,7 +244,7 @@ the road mirror and the live cube map of the street in `src/core/reflection.js`,
 `src/world/shading.js`; painted building facades in `src/world/facades.js`, and their balconies, ledges and parapets in
 `footprints()` in `src/world/kit.js`; everything after the scene is drawn in `src/core/post.js`; dust, leaves and
 drizzle in `src/core/ambient.js`; street lamps, their pools of light and shadows in `src/world/lampLight.js`; trees at three
-levels of detail in `src/world/forest.js`; sky, sun and the look of each time of day (`TIMES`) in `src/world/sky.js`.
+levels of detail in `src/world/forest.js`; lying snow, frost, hail and running water in `src/world/hill/cover.js`; sky, sun and the look of each time of day (`TIMES`) in `src/world/sky.js`.
 
 ## Code map
 
@@ -213,6 +254,7 @@ src/main.js               game loop and race states
 src/core/                 track maths, input, audio, camera, effects, renderer and quality tiers
 src/vehicle/              car physics (TUNING at the top), car model, cockpit, damage, traffic
 src/world/                weather, breakable objects, textures, materials, shading, sky, Blender models, instancing, landmarks, and the CityKit
+src/world/hill/           Darjeeling: hillside, streams and birds (nature.js), town, walls and windows (facades.js), shops, street furniture, landmarks, toy trains, snow peaks
 src/tracks/               one file per map, with survey data in data/
 src/ui/                   screens, HUD, minimap
 vendor/three.js           Three.js r188, bundled locally
@@ -228,8 +270,10 @@ tools/blender/            builds the models and the sky
    the script for a new road.
 2. Copy `src/tracks/ecopark-niccopark.js`; change the data import, `id`, `name`, `checkpoints` and `landmarks`.
 3. In `build(kit)`, dress the route with the kit. New landmarks go in `src/world/landmarks.js`.
-4. Add it to `TRACKS` in `src/tracks/index.js`. The menu currently loads the first entry; choosing between maps
-   needs a selector in `src/ui/ui.js`.
+4. Add it to `TRACKS` in `src/tracks/index.js`. The menu then offers it; `short` is the name on its button.
+
+For a road from one place to another instead of a circuit, copy `src/tracks/darjeeling.js`: it has a single line, `heights` along it and
+`routes` with a start and a finish each (`src/core/openTrack.js`). Its line was made by `tools/map/build_hill_road.py`.
 
 The road mesh, barriers, traffic, minimap and progress bar all follow from the track file. To lengthen a map, as was done here with
 `tools/map/build_nicco.py`, make a second data file that starts where the first one ends and put them together with
